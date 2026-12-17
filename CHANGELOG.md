@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Guzzle 8 is allowed next to Guzzle 7 (`guzzlehttp/guzzle` `^7.8.2|^8.6.5`), so Laravel 13 apps can move to it.
+
 ## [2.0.0] - 2026-10-13
 
 The package now runs on [`ruvelo/security-advisories`](https://github.com/Ruvelo/security-advisories) ^1.1, the core shared by Ruvelo's security packages, instead of its own copy of the lockfile reading, sources, matching and reconciling. A change to how results are built now needs a core release or a Valtry deploy, not a release of this package.
