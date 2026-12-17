@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-17
+
 ### Changed
 
 - Guzzle 8 is allowed next to Guzzle 7 (`guzzlehttp/guzzle` `^7.8.2|^8.6.5`), so Laravel 13 apps can move to it.
@@ -60,6 +62,7 @@ First release.
 - Exceptions extending `SecurityAlertsException`: `NotInstalled`, `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`.
 - Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`).
 
-[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Ruvelo/laravel-security-alerts/releases/tag/v1.0.0
