@@ -61,7 +61,8 @@ class SecurityAlertsCheck extends Check
     {
         $alerts = SecurityAlerts::open();
         $exploited = $alerts->filter(fn (SecurityAlert $alert): bool => $alert->isExploited());
-        $failing = $this->failFrom === null ? collect() : $alerts->filter(fn (SecurityAlert $alert): bool => $alert->severity->atLeast($this->failFrom));
+        $failFrom = $this->failFrom;
+        $failing = $failFrom === null ? collect() : $alerts->filter(fn (SecurityAlert $alert): bool => $alert->severity->atLeast($failFrom));
         $warning = $alerts->filter(fn (SecurityAlert $alert): bool => $alert->severity->atLeast($this->warnFrom));
         $lastCheck = SecurityAlerts::lastCheck();
 
