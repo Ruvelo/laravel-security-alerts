@@ -83,7 +83,7 @@ return [
 
     'composer' => [
         'lockfile' => null, // base_path('composer.lock')
-        'include_dev' => null, // null: when installed (vendor/composer/installed.json says)
+        'include_dev' => false, // null: when installed (vendor/composer/installed.json says); recommended
     ],
 
     'npm' => [

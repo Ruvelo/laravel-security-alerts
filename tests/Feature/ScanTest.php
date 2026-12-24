@@ -102,9 +102,21 @@ class ScanTest extends TestCase
         $this->assertSame('11.5.50', $phpunit[0]->fixedIn);
     }
 
-    public function test_installed_dev_packages_are_checked_by_default(): void
+    public function test_dev_packages_are_left_out_by_default_as_before(): void
     {
         $this->project(devInstalled: true);
+        $this->fakeFeeds();
+
+        $report = SecurityAlerts::scan();
+
+        $this->assertSame(67, $report->packageCount(Ecosystem::Composer));
+        $this->assertNotContains('phpunit/phpunit', array_map(fn (Finding $f) => $f->package, $report->findings));
+    }
+
+    public function test_with_null_installed_dev_packages_are_checked(): void
+    {
+        $this->project(devInstalled: true);
+        config()->set('security-alerts.composer.include_dev', null);
         $this->fakeFeeds();
 
         $report = SecurityAlerts::scan();
@@ -116,6 +128,7 @@ class ScanTest extends TestCase
     public function test_dev_packages_that_are_not_installed_are_left_out(): void
     {
         $this->project(devInstalled: false);
+        config()->set('security-alerts.composer.include_dev', null);
         $this->fakeFeeds();
 
         $report = SecurityAlerts::scan();

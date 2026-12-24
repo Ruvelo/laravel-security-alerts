@@ -99,8 +99,8 @@ class Scanner
     }
 
     /**
-     * Composer's dev packages: `composer.include_dev` true or false says so;
-     * null (the default) checks them when they are installed, as on a server
+     * Composer's dev packages: `composer.include_dev` true or false says so
+     * (false by default, as before); null checks them when they are installed, as on a server
      * that ran `composer install` without `--no-dev` (vendor/composer/installed.json
      * tells). Without installed.json to tell, they are left out, as before.
      */

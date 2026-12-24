@@ -141,7 +141,7 @@ php artisan vendor:publish --tag=security-alerts-config
 | `digest.enabled` | `false` (`SECURITY_ALERTS_DIGEST`) | A weekly email of everything still open, even when nothing changed |
 | `digest.day`, `digest.time` | `monday`, `08:00` | When |
 | `composer.lockfile` | `base_path('composer.lock')` | |
-| `composer.include_dev` | `null` | Dev packages are checked when they are installed (`vendor/composer/installed.json` says so), as on a server deployed without `--no-dev`. `true` or `false` always checks or skips them |
+| `composer.include_dev` | `false` | Whether Composer's dev packages are checked. **`null` is recommended**: they're checked when they are installed (`vendor/composer/installed.json` says so), as on a server deployed without `--no-dev`, where a dev tool can be exploited (Ignition's CVE-2021-3129 is in CISA's catalogue). `true` always checks them |
 | `npm.enabled` | `true` | Check the JavaScript lockfile when there is one |
 | `npm.lockfile` | `null` | The first of `npm-shrinkwrap.json`, `package-lock.json` and `bun.lock` in `base_path()`, as npm prefers the shrinkwrap. Or a path to one |
 | `npm.include_dev` | `true` | Laravel apps list axios, Alpine and friends as devDependencies because Vite bundles them, so they count |
