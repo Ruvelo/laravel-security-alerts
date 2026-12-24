@@ -28,7 +28,7 @@
         "php": "^8.3",
         "guzzlehttp/guzzle": "^7.8.2|^8.6.5",
         "laravel/framework": "^12.4.1|^13.0",
-        "ruvelo/security-advisories": "^1.1"
+        "ruvelo/security-advisories": "^1.3"
     },
     "require-dev": {
         "larastan/larastan": "^3.13",
