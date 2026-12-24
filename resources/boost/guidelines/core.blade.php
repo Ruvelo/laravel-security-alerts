@@ -72,7 +72,7 @@ The package schedules `security-alerts:check --notify` daily at `07:00` itself (
 
 ### Tests
 
-Never let tests reach the feeds: fake them with `Http::fake()` (URLs under `packagist.org/api/security-advisories/`, `api.osv.dev/v1/`, `www.cisa.gov/`). For code that reads alerts, use the factory:
+Never let tests reach the feeds. The package sends through the `Http` facade, so `Http::preventStrayRequests()` catches it; fake them with `Http::fake()` (URLs under `valtry.co.uk/api/advisories/`, `packagist.org/api/security-advisories/`, `api.osv.dev/v1/`, `www.cisa.gov/`), or set `security-alerts.source` to `public` and fake only the public feeds. For code that reads alerts, use the factory:
 
 @verbatim
 <code-snippet name="Alerts in tests" lang="php">

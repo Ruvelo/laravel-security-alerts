@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts;
 
-use GuzzleHttp\Client;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Support\Facades\Cache;
 use Psr\Http\Client\ClientInterface;
@@ -21,10 +20,11 @@ use Ruvelo\SecurityAdvisories\Sources\KevCatalogue;
 use Ruvelo\SecurityAdvisories\Sources\OsvSource;
 use Ruvelo\SecurityAdvisories\Sources\PackagistAdvisorySource;
 use Ruvelo\SecurityAdvisories\Valtry\ValtryAdvisorySource;
+use Ruvelo\SecurityAlerts\Http\HttpFacadeClient;
 
 /**
  * Wires ruvelo/security-advisories to this app: the lockfiles from the
- * config, Guzzle for HTTP (or a PSR-18 client bound to
+ * config, Laravel's Http facade for HTTP (or a PSR-18 client bound to
  * Psr\Http\Client\ClientInterface), the Laravel cache. Everything else,
  * reading, asking, matching, is the core's. Changes nothing: see
  * SecurityAlerts::check() for remembering and notifying.
@@ -89,14 +89,16 @@ class Scanner
     }
 
     /**
-     * Bind a PSR-18 client to Psr\Http\Client\ClientInterface to use your own
-     * (a proxy, say); otherwise a Guzzle client with the configured timeout.
+     * Bind a PSR-18 client to Psr\Http\Client\ClientInterface to use your own;
+     * otherwise requests go through Laravel's Http facade, with the configured
+     * timeout, so Http::fake(), Http::preventStrayRequests() and the app's
+     * global HTTP options (a proxy) apply.
      */
     private function client(float $timeout): ClientInterface
     {
         return app()->bound(ClientInterface::class)
             ? app(ClientInterface::class)
-            : new Client(['timeout' => max(1.0, $timeout), 'connect_timeout' => min(5.0, max(1.0, $timeout)), 'http_errors' => false]);
+            : new HttpFacadeClient(max(1.0, $timeout), min(5.0, max(1.0, $timeout)));
     }
 
     private function cache(): CacheInterface

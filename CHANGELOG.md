@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- HTTP goes through Laravel's `Http` facade by default (`Ruvelo\SecurityAlerts\Http\HttpFacadeClient`, a PSR-18 client), so `Http::fake()` and `Http::preventStrayRequests()` work in your app's tests, and the app's global HTTP options, a proxy for one, apply. A client bound to `Psr\Http\Client\ClientInterface` is still used instead.
+
 ## [2.1.0] - 2026-12-17
 
 ### Changed

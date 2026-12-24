@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts\Tests\Feature;
 
+use GuzzleHttp\Psr7\Response;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use Psr\Http\Client\ClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Ruvelo\SecurityAdvisories\Ecosystem;
 use Ruvelo\SecurityAdvisories\Finding;
 use Ruvelo\SecurityAdvisories\Severity;
@@ -96,6 +100,37 @@ class ScanTest extends TestCase
         $this->assertCount(1, $phpunit);
         $this->assertTrue($phpunit[0]->isDev);
         $this->assertSame('11.5.50', $phpunit[0]->fixedIn);
+    }
+
+    public function test_the_apps_http_fakes_reach_the_feeds_without_a_binding(): void
+    {
+        $this->assertFalse($this->app->bound(ClientInterface::class));
+        $this->fakeFeeds();
+
+        $this->assertTrue(SecurityAlerts::scan()->isComplete());
+        Http::assertSent(fn (Request $request) => str_contains($request->url(), 'packagist.org'));
+    }
+
+    public function test_a_bound_psr18_client_is_used_instead(): void
+    {
+        $client = new class implements ClientInterface
+        {
+            /** @var list<string> */
+            public array $urls = [];
+
+            public function sendRequest(RequestInterface $request): ResponseInterface
+            {
+                $this->urls[] = (string) $request->getUri();
+
+                return new Response(503);
+            }
+        };
+        $this->app->instance(ClientInterface::class, $client);
+        $this->fakeFeeds();
+
+        $this->assertFalse(SecurityAlerts::scan()->isComplete());
+        $this->assertContains(PackagistAdvisorySource::URL, $client->urls);
+        Http::assertNothingSent();
     }
 
     public function test_npm_can_be_left_out(): void

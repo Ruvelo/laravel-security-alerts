@@ -30,7 +30,7 @@ composer check
 
 ## The fixtures
 
-`tests/fixtures` holds real answers from Packagist, OSV and CISA, recorded for the lockfiles of Halyard, the made-up app in the demo. `Http::preventStrayRequests()` is on in every test, and the package's PSR-18 client is bound to one that sends through the Http facade: a test that reaches the network fails. The Valtry path is tested with answers signed by a key made for the test.
+`tests/fixtures` holds real answers from Packagist, OSV and CISA, recorded for the lockfiles of Halyard, the made-up app in the demo. `Http::preventStrayRequests()` is on in every test, and the package sends through the Http facade by default: a test that reaches the network fails. The Valtry path is tested with answers signed by a key made for the test.
 
 - To test a new case, change the lockfile in the test (`$this->lockfile('composer', [...])`) or one feed's answer (`$this->feed('www.cisa.gov/*', Http::response([...]))`) rather than the shared fixtures.
 - If you refresh the fixtures, record real responses, keep the KEV catalogue trimmed, and update the counts the tests and README expect.

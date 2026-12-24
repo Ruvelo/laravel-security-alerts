@@ -86,7 +86,7 @@ By default a check asks [Valtry's Advisory API](https://valtry.co.uk/docs/api/ad
 - **Opt out.** Set `SECURITY_ALERTS_SOURCE=public` (or `'source' => 'public'` in the config) to never contact Valtry. `RUVELO_ADVISORIES_SOURCE=public` in the environment does the same and wins over the config.
 - Valtry doesn't log the names it is sent or pair them with your address; its privacy terms are on [the API page](https://valtry.co.uk/docs/api/advisories).
 
-Nothing about your app is sent: no URL, no environment, no code. Requests identify themselves as `ruvelo/laravel-security-alerts`. Answers are cached (an hour for advisories, six hours for the catalogue), so running the command twice is instant; `--fresh` skips the cache. Use a mirror or Private Packagist by changing `sources.packagist.url`. HTTP goes through Guzzle; to use your own PSR-18 client (a proxy, say), bind it to `Psr\Http\Client\ClientInterface`.
+Nothing about your app is sent: no URL, no environment, no code. Requests identify themselves as `ruvelo/laravel-security-alerts`. Answers are cached (an hour for advisories, six hours for the catalogue), so running the command twice is instant; `--fresh` skips the cache. Use a mirror or Private Packagist by changing `sources.packagist.url`. HTTP goes through Laravel's `Http` facade, so the app's global HTTP options (a proxy, say) apply, and so do `Http::fake()` and `Http::preventStrayRequests()` in your tests. To use your own PSR-18 client instead, bind it to `Psr\Http\Client\ClientInterface`.
 
 ## The command
 
@@ -285,7 +285,7 @@ If your app uses [Laravel Boost](https://laravel.com/docs/boost), `php artisan b
 
 ### In your tests
 
-Fake the feeds with `Http::fake()` (URLs under `packagist.org/api/security-advisories/`, `api.osv.dev/v1/` and `www.cisa.gov/`), and use the factory for anything that reads alerts:
+The package's HTTP goes through the `Http` facade, so `Http::preventStrayRequests()` catches a test that would reach a feed. Fake them with `Http::fake()`: URLs under `valtry.co.uk/api/advisories/` (the default source; or set `security-alerts.source` to `public` in your tests), `packagist.org/api/security-advisories/`, `api.osv.dev/v1/` and `www.cisa.gov/`. Use the factory for anything that reads alerts:
 
 ```php
 use Ruvelo\SecurityAlerts\Models\SecurityAlert;
