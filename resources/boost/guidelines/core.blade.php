@@ -1,6 +1,6 @@
 ## ruvelo/laravel-security-alerts
 
-Watches the app's installed Composer and npm packages for published security advisories (Packagist, the source `composer audit` uses, and OSV.dev for `package-lock.json`), and marks the ones CISA lists as exploited in the wild. A daily scheduled check remembers what it has seen in the `security_alerts` table and alerts once per new finding, and once more if a known finding becomes exploited.
+Watches the app's installed Composer and npm packages for published security advisories (through Valtry's signed Advisory API by default, or Packagist, the source `composer audit` uses, and OSV.dev for the JavaScript lockfile), and marks the ones CISA lists as exploited in the wild. A daily scheduled check remembers what it has seen in the `security_alerts` table and alerts once per new finding, and once more if a known finding becomes exploited.
 
 ### Checking from the command line
 
@@ -14,7 +14,9 @@ php artisan security-alerts:check --fresh              # skip the cached feeds
 </code-snippet>
 @endverbatim
 
-Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete. After updating a dependency, run `security-alerts:check` to confirm the finding is gone. Fix exploited findings first; `fixed_in` is the version to update to (`>2.10.1` means "the first release after 2.10.1").
+To accept a finding for now, add it to the config's `ignore` list (`['id' => 'CVE-...', 'reason' => '...', 'until' => 'YYYY-MM-DD']`) or composer.json's `config.audit.ignore`, with a reason; never delete its alert row. Ignored findings are still listed, and alert again after `until`.
+
+Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete, `3` the check couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error). With `--json`, an error prints `{"error": "..."}`. After updating a dependency, run `security-alerts:check` to confirm the finding is gone. Fix exploited findings first; `fixed_in` is the version to update to (`>2.10.1` means "the first release after 2.10.1").
 
 ### PHP API
 
@@ -38,7 +40,7 @@ SecurityAlerts::lastCheck();               // ['checked_at' => CarbonImmutable, 
 
 - A `Finding` (`Ruvelo\SecurityAdvisories\Finding`) has `package`, `installed`, `ecosystem` (`Ecosystem::Composer|Npm`), `advisoryId`, `title`, `severity` (`Severity::Critical|High|Medium|Low|NotRated`), `cve`, `link`, `fixedIn`, `isDev`, and `exploited` (a `KevEntry` with `dateAdded`, `dueDate`, `ransomware`, or null). `isExploited()`.
 - `Ruvelo\SecurityAlerts\Models\SecurityAlert` rows are written only by `SecurityAlerts::check()`. Never insert or update them yourself: that would break "alert once". Scopes: `open()`, `exploited()`, `worstFirst()`.
-- Exceptions extend `Ruvelo\SecurityAlerts\Exceptions\SecurityAlertsException`: `NotInstalled` (run the migration), `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`. `scan()` turns lockfile and feed failures into `$report->problems` instead of throwing.
+- Exceptions: `Ruvelo\SecurityAlerts\Exceptions\NotInstalled` (run the migration) extends `SecurityAlertsException`; `PackagesUnreadable`, `SourceUnavailable` and `InvalidThreshold` are the core's and extend `Ruvelo\SecurityAdvisories\Exceptions\SecurityAdvisoriesException` instead. `scan()` turns lockfile and feed failures into `$report->problems` instead of throwing.
 
 ### Notifications and events
 
@@ -58,21 +60,21 @@ Event::listen(\Ruvelo\SecurityAlerts\Events\VulnerabilityExploited::class, fn ($
 </code-snippet>
 @endverbatim
 
-Events carry `$event->alert` (a `SecurityAlert`): `VulnerabilityFound` (new), `VulnerabilityExploited` (newly known to be exploited, new or not), `VulnerabilityResolved` (no longer installed). The notifications are `Notifications\VulnerabilitiesFound` and `Notifications\WeeklyDigest` (opt-in, `SECURITY_ALERTS_DIGEST=true`).
+Events carry `$event->alert` (a `SecurityAlert`): `VulnerabilityFound` (new), `VulnerabilityExploited` (newly known to be exploited, new or not), `VulnerabilityResolved` (no longer installed). The notifications are `Notifications\VulnerabilitiesFound`, `Notifications\WeeklyDigest` (opt-in, `SECURITY_ALERTS_DIGEST=true`) and `Notifications\CheckIncomplete` (once, after `incomplete.notify_after` incomplete scheduled checks in a row).
 
 ### Scheduling
 
-The package schedules `security-alerts:check --notify` daily at `07:00` itself (`SECURITY_ALERTS_TIME`, or `SECURITY_ALERTS_SCHEDULE=false` to turn it off). Don't add it to `routes/console.php` again. Laravel's scheduler must be running.
+The package schedules `security-alerts:check --notify` daily itself, at a minute between 07:00 and 07:59 fixed per app (`SECURITY_ALERTS_TIME=05` for another hour, `05:30` for an exact time, or `SECURITY_ALERTS_SCHEDULE=false` to turn it off). Don't add it to `routes/console.php` again. Laravel's scheduler must be running.
 
 ### Optional integrations
 
 - Laravel Pulse: add `<livewire:security-alerts cols="4" rows="2" />` to `resources/views/vendor/pulse/dashboard.blade.php`.
-- spatie/laravel-health: `Health::checks([\Ruvelo\SecurityAlerts\Integrations\Health\SecurityAlertsCheck::new()])`; fails on exploited, warns from high (`->warnFrom('medium')`, `->failFrom('critical')`) and when no check ran for 48 hours.
+- spatie/laravel-health: `Health::checks([\Ruvelo\SecurityAlerts\Integrations\Health\SecurityAlertsCheck::new()])`; fails on exploited, warns from high (`->warnFrom('medium')`, `->failFrom('critical')`) when no check ran for 48 hours, and on an incomplete check (failing after `incomplete.fail_after_days`, 3).
 - laravel/mcp: with `SECURITY_ALERTS_MCP=true`, agents get a read-only `list_security_alerts` tool (`php artisan mcp:start security-alerts`).
 
 ### Tests
 
-Never let tests reach the feeds: fake them with `Http::fake()` (URLs under `packagist.org/api/security-advisories/`, `api.osv.dev/v1/`, `www.cisa.gov/`). For code that reads alerts, use the factory:
+Never let tests reach the feeds. The package sends through the `Http` facade, so `Http::preventStrayRequests()` catches it; fake them with `Http::fake()` (URLs under `valtry.co.uk/api/advisories/`, `packagist.org/api/security-advisories/`, `api.osv.dev/v1/`, `www.cisa.gov/`), or set `security-alerts.source` to `public` and fake only the public feeds. For code that reads alerts, use the factory:
 
 @verbatim
 <code-snippet name="Alerts in tests" lang="php">
@@ -85,4 +87,4 @@ SecurityAlert::factory()->pending()->create();   // not yet notified
 </code-snippet>
 @endverbatim
 
-Config (`config/security-alerts.php`, publish with `--tag=security-alerts-config`): `notify.*` (`mail`, `slack`, `via`, `min_severity`), `schedule.*`, `digest.*`, `composer.*` and `npm.*` (`lockfile`, `include_dev`), `source` (`valtry` or `public`; `SECURITY_ALERTS_SOURCE=public` never contacts Valtry), `valtry_url`, `sources.*.url`, `sources.kev.enabled`, `cache.*`, `http.*`, `table`, `run_migrations`, `mcp.*`.
+Config (`config/security-alerts.php`, publish with `--tag=security-alerts-config`): `notify.*` (`mail`, `slack`, `via`, `min_severity`), `schedule.*`, `digest.*`, `composer.*` and `npm.*` (`lockfile`, `include_dev`), `ignore`, `source` (`valtry` or `public`; `SECURITY_ALERTS_SOURCE=public` never contacts Valtry), `valtry_url`, `sources.*.url`, `sources.kev.enabled`, `cache.*`, `http.*`, `table`, `run_migrations`, `mcp.*`.

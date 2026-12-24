@@ -17,7 +17,7 @@
 <x-mail::panel>
 **{{ $md($alert->package) }} {{ $md($alert->version) }}** · {{ $alert->severity->label() }} · exploited in the wild<br>
 {{ $advisory($alert) }}{!! $link($alert) !!}<br>
-In CISA's catalogue since {{ $alert->exploited_at?->format('j F Y') }}{{ $alert->kev_due_date ? '; US agencies must patch by '.$alert->kev_due_date->format('j F Y') : '' }}. **{{ ucfirst($fix($alert)) }}.**
+In CISA's catalogue since {{ $alert->exploited_at?->format('j F Y') }}{{ $alert->kev_due_date ? ($overdue($alert) ? '; overdue since '.$alert->kev_due_date->format('j F Y').', the date US agencies had to patch by' : '; US agencies must patch by '.$alert->kev_due_date->format('j F Y')) : '' }}. **{{ ucfirst($fix($alert)) }}.**
 </x-mail::panel>
 
 @endforeach
@@ -29,6 +29,17 @@ In CISA's catalogue since {{ $alert->exploited_at?->format('j F Y') }}{{ $alert-
 @foreach ($others as $alert)
 - **{{ $md($alert->package) }} {{ $md($alert->version) }}** · {{ $alert->severity->label() }} · {{ $fix($alert) }}<br>{{ $advisory($alert) }}{!! $link($alert) !!}
 @endforeach
+
+@endif
+@if ($caveats !== null)
+**{{ $caveats }}**
+
+@foreach ($notes as $note)
+- {{ $md($note) }}
+@endforeach
+@if ($moreNotes > 0)
+- …and {{ $moreNotes }} more.
+@endif
 
 @endif
 {{ $footer }}

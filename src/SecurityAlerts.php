@@ -9,9 +9,12 @@ use Closure;
 use Illuminate\Contracts\Cache\Repository;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use LogicException;
+use Ruvelo\SecurityAdvisories\Note;
 use Ruvelo\SecurityAdvisories\Report;
 use Ruvelo\SecurityAlerts\Exceptions\NotInstalled;
 use Ruvelo\SecurityAlerts\Models\SecurityAlert;
+use Ruvelo\SecurityAlerts\Notifications\CheckIncomplete;
 
 /**
  * The package's API.
@@ -44,9 +47,17 @@ final class SecurityAlerts
     {
         $report = self::scan($fresh);
         $changes = app(Recorder::class)->record($report);
-        $notified = $notify ? app(Notifier::class)->sendPending() : 0;
+        $notified = $notify ? app(Notifier::class)->sendPending($report) : 0;
 
-        self::rememberLastCheck($report);
+        $last = self::rememberLastCheck($report, $notify);
+
+        // A check that keeps failing mustn't look like all clear: say so, once.
+        $after = (int) config('security-alerts.incomplete.notify_after', 3);
+        if ($notify && $after > 0 && ! $last['complete'] && $last['incomplete_runs'] >= $after && ! $last['incomplete_notified']) {
+            if (app(Notifier::class)->sendToAll(new CheckIncomplete($last))) {
+                self::cache()->forever(self::LAST_CHECK_KEY, ['incomplete_notified' => true] + (array) self::cache()->get(self::LAST_CHECK_KEY));
+            }
+        }
 
         return new CheckResult($report, $changes['found'], $changes['exploited'], $changes['resolved'], $notified);
     }
@@ -117,24 +128,49 @@ final class SecurityAlerts
 
     /**
      * When the last check ran and what it found, or null if it never has
-     * (or the cache was cleared since).
+     * (or the cache was cleared since). `complete` is false when a lockfile
+     * or source failed (`problems` says which); `last_complete_at` is when a
+     * check last covered everything, `incomplete_since` when the current run
+     * of incomplete checks began, and `incomplete_runs` how many scheduled
+     * (--notify) checks in a row were incomplete.
      *
-     * @return array{checked_at: CarbonImmutable, packages: int, findings: int, exploited: int, complete: bool}|null
+     * @return array{checked_at: CarbonImmutable, packages: int, findings: int, exploited: int, complete: bool, problems: list<string>, notes: list<string>, unchecked: int, last_complete_at: CarbonImmutable|null, incomplete_since: CarbonImmutable|null, incomplete_runs: int, incomplete_notified: bool}|null
      */
     public static function lastCheck(): ?array
     {
         $data = self::cache()->get(self::LAST_CHECK_KEY);
 
-        if (! is_array($data) || ! is_string($data['checked_at'] ?? null)) {
+        return is_array($data) ? self::readLastCheck($data) : null;
+    }
+
+    /**
+     * @param  array<mixed>  $data
+     * @return array{checked_at: CarbonImmutable, packages: int, findings: int, exploited: int, complete: bool, problems: list<string>, notes: list<string>, unchecked: int, last_complete_at: CarbonImmutable|null, incomplete_since: CarbonImmutable|null, incomplete_runs: int, incomplete_notified: bool}|null
+     */
+    private static function readLastCheck(array $data): ?array
+    {
+        if (! is_string($data['checked_at'] ?? null)) {
             return null;
         }
+
+        $date = fn (mixed $value): ?CarbonImmutable => is_string($value) && $value !== '' ? CarbonImmutable::parse($value) : null;
+        $strings = fn (mixed $value): array => is_array($value) ? array_values(array_filter($value, 'is_string')) : [];
+        $complete = (bool) ($data['complete'] ?? false);
 
         return [
             'checked_at' => CarbonImmutable::parse($data['checked_at']),
             'packages' => (int) ($data['packages'] ?? 0),
             'findings' => (int) ($data['findings'] ?? 0),
             'exploited' => (int) ($data['exploited'] ?? 0),
-            'complete' => (bool) ($data['complete'] ?? false),
+            'complete' => $complete,
+            'problems' => $strings($data['problems'] ?? null),
+            'notes' => $strings($data['notes'] ?? null),
+            'unchecked' => (int) ($data['unchecked'] ?? 0),
+            // Written before 2.2: a complete check was the last complete one.
+            'last_complete_at' => $date($data['last_complete_at'] ?? ($complete ? $data['checked_at'] : null)),
+            'incomplete_since' => $date($data['incomplete_since'] ?? null),
+            'incomplete_runs' => (int) ($data['incomplete_runs'] ?? 0),
+            'incomplete_notified' => (bool) ($data['incomplete_notified'] ?? false),
         ];
     }
 
@@ -145,14 +181,31 @@ final class SecurityAlerts
         return Cache::store(is_string($store) && $store !== '' ? $store : null);
     }
 
-    private static function rememberLastCheck(Report $report): void
+    /**
+     * @return array{checked_at: CarbonImmutable, packages: int, findings: int, exploited: int, complete: bool, problems: list<string>, notes: list<string>, unchecked: int, last_complete_at: CarbonImmutable|null, incomplete_since: CarbonImmutable|null, incomplete_runs: int, incomplete_notified: bool}
+     */
+    private static function rememberLastCheck(Report $report, bool $scheduled): array
     {
-        self::cache()->forever(self::LAST_CHECK_KEY, [
-            'checked_at' => CarbonImmutable::now()->toIso8601String(),
+        $previous = self::lastCheck();
+        $now = CarbonImmutable::now();
+        $complete = $report->isComplete();
+
+        $data = [
+            'checked_at' => $now->toIso8601String(),
             'packages' => $report->packageCount(),
             'findings' => count($report->findings),
             'exploited' => count($report->exploited()),
-            'complete' => $report->isComplete(),
-        ]);
+            'complete' => $complete,
+            'problems' => $report->problems,
+            'notes' => array_slice(array_map(fn (Note $note): string => $note->message, $report->notes), 0, 20),
+            'unchecked' => count($report->unchecked),
+            'last_complete_at' => ($complete ? $now : $previous['last_complete_at'] ?? null)?->toIso8601String(),
+            'incomplete_since' => $complete ? null : ($previous['incomplete_since'] ?? $now)->toIso8601String(),
+            'incomplete_runs' => $complete ? 0 : ($previous['incomplete_runs'] ?? 0) + ($scheduled ? 1 : 0),
+            'incomplete_notified' => ! $complete && ($previous['incomplete_notified'] ?? false),
+        ];
+        self::cache()->forever(self::LAST_CHECK_KEY, $data);
+
+        return self::readLastCheck($data) ?? throw new LogicException('Unreachable: checked_at is set.');
     }
 }

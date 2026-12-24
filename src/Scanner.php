@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts;
 
-use GuzzleHttp\Client;
+use Carbon\CarbonImmutable;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Support\Facades\Cache;
 use Psr\Http\Client\ClientInterface;
@@ -12,7 +12,10 @@ use Psr\SimpleCache\CacheInterface;
 use Ruvelo\SecurityAdvisories\Cache\ResponseCache;
 use Ruvelo\SecurityAdvisories\Cache\Ttls;
 use Ruvelo\SecurityAdvisories\Http\JsonClient;
+use Ruvelo\SecurityAdvisories\IgnoreList;
+use Ruvelo\SecurityAdvisories\Packages\BunLockReader;
 use Ruvelo\SecurityAdvisories\Packages\ComposerLockReader;
+use Ruvelo\SecurityAdvisories\Packages\NpmLockfiles;
 use Ruvelo\SecurityAdvisories\Packages\NpmLockReader;
 use Ruvelo\SecurityAdvisories\Report;
 use Ruvelo\SecurityAdvisories\Scanner as Core;
@@ -21,11 +24,12 @@ use Ruvelo\SecurityAdvisories\Sources\KevCatalogue;
 use Ruvelo\SecurityAdvisories\Sources\OsvSource;
 use Ruvelo\SecurityAdvisories\Sources\PackagistAdvisorySource;
 use Ruvelo\SecurityAdvisories\Valtry\ValtryAdvisorySource;
+use Ruvelo\SecurityAlerts\Http\HttpFacadeClient;
 
 /**
  * Wires ruvelo/security-advisories to this app: the lockfiles from the
- * config, Guzzle for HTTP (or a PSR-18 client bound to
- * Psr\Http\Client\ClientInterface), the Laravel cache. Everything else,
+ * config, Laravel's Http facade for HTTP (or a PSR-18 client bound to
+ * Psr\Http\Client\ClientInterface), the Laravel cache, the ignores. Everything else,
  * reading, asking, matching, is the core's. Changes nothing: see
  * SecurityAlerts::check() for remembering and notifying.
  */
@@ -35,7 +39,20 @@ class Scanner
 
     public function scan(bool $fresh = false): Report
     {
-        return $this->core()->scan($fresh);
+        return $this->core()->scan($fresh)->ignoring($this->ignores(), CarbonImmutable::now());
+    }
+
+    /**
+     * What to leave out of the findings, listed as ignored: composer.json's
+     * config.audit.ignore, as `composer audit` reads it, and the config's
+     * `ignore` list (with reasons and `until` dates).
+     */
+    public function ignores(): IgnoreList
+    {
+        $configured = config('security-alerts.ignore', []);
+
+        return IgnoreList::fromComposerJson(dirname($this->path('composer')).'/composer.json')
+            ->merge(IgnoreList::fromArray(is_array($configured) ? $configured : []));
     }
 
     private function core(): Core
@@ -48,12 +65,16 @@ class Scanner
             (int) config('security-alerts.cache.osv_details_ttl', 604800),
         ));
 
-        $readers = [new ComposerLockReader($this->path('composer'), (bool) config('security-alerts.composer.include_dev', false))];
+        $installed = Core::vendorDir(dirname($this->path('composer'))).'/composer/installed.json';
+        $readers = [new ComposerLockReader($this->path('composer'), $this->composerDev($installed), $installed)];
         $public = [new PackagistAdvisorySource($http, $cache, $this->url('packagist', PackagistAdvisorySource::URL))];
 
         // A missing package-lock.json is normal: not every app has one.
         if (config('security-alerts.npm.enabled', true)) {
-            $readers[] = new NpmLockReader($this->path('npm'), (bool) config('security-alerts.npm.include_dev', true));
+            $lockfile = config('security-alerts.npm.lockfile');
+            $readers[] = is_string($lockfile) && $lockfile !== ''
+                ? (basename($lockfile) === 'bun.lock' ? new BunLockReader($lockfile) : new NpmLockReader($lockfile, (bool) config('security-alerts.npm.include_dev', true)))
+                : NpmLockfiles::in(base_path(), (bool) config('security-alerts.npm.include_dev', true));
             $public[] = new OsvSource($http, $cache, $this->url('osv', OsvSource::URL));
         }
 
@@ -78,6 +99,27 @@ class Scanner
     }
 
     /**
+     * Composer's dev packages: `composer.include_dev` true or false says so
+     * (false by default, as before); null checks them when they are installed, as on a server
+     * that ran `composer install` without `--no-dev` (vendor/composer/installed.json
+     * tells). Without installed.json to tell, they are left out, as before.
+     */
+    private function composerDev(string $installed): ?bool
+    {
+        $configured = config('security-alerts.composer.include_dev');
+
+        if (is_bool($configured)) {
+            return $configured;
+        }
+
+        if (is_string($configured) && ($parsed = filter_var($configured, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) !== null) {
+            return $parsed;
+        }
+
+        return is_file($installed) ? null : false;
+    }
+
+    /**
      * The keys Valtry's answers are verified against: null for the ones the
      * core pins. Only tests, which sign their own answers, say otherwise.
      *
@@ -89,14 +131,16 @@ class Scanner
     }
 
     /**
-     * Bind a PSR-18 client to Psr\Http\Client\ClientInterface to use your own
-     * (a proxy, say); otherwise a Guzzle client with the configured timeout.
+     * Bind a PSR-18 client to Psr\Http\Client\ClientInterface to use your own;
+     * otherwise requests go through Laravel's Http facade, with the configured
+     * timeout, so Http::fake(), Http::preventStrayRequests() and the app's
+     * global HTTP options (a proxy) apply.
      */
     private function client(float $timeout): ClientInterface
     {
         return app()->bound(ClientInterface::class)
             ? app(ClientInterface::class)
-            : new Client(['timeout' => max(1.0, $timeout), 'connect_timeout' => min(5.0, max(1.0, $timeout)), 'http_errors' => false]);
+            : new HttpFacadeClient(max(1.0, $timeout), min(5.0, max(1.0, $timeout)));
     }
 
     private function cache(): CacheInterface

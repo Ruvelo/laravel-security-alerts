@@ -173,6 +173,36 @@ class CheckTest extends TestCase
         $this->assertSame(4, SecurityAlerts::open()->where('ecosystem', Ecosystem::Npm)->count());
     }
 
+    public function test_a_package_that_could_not_be_checked_resolves_nothing(): void
+    {
+        $this->fakeFeeds();
+        SecurityAlerts::check();
+        $lock = self::fixture('package-lock.json');
+        $lock['packages']['node_modules/form-data']['resolved'] = 'git+https://github.com/form-data/form-data.git#41996f5';
+        $this->lockfile('npm', $lock);
+        Event::fake(self::EVENTS);
+
+        $result = SecurityAlerts::check(fresh: true);
+
+        $this->assertSame('form-data', $result->report->unchecked[0]->package->name);
+        $this->assertCount(0, $result->resolved, 'installed from git: not fixed, just not comparable');
+        Event::assertNotDispatched(VulnerabilityResolved::class);
+        $this->assertSame(2, SecurityAlerts::open()->where('package', 'form-data')->count());
+    }
+
+    public function test_an_ecosystem_that_was_not_checked_resolves_nothing(): void
+    {
+        $this->fakeFeeds();
+        SecurityAlerts::check();
+        config()->set('security-alerts.npm.enabled', false);
+
+        $result = SecurityAlerts::check(fresh: true);
+
+        $this->assertTrue($result->report->isComplete());
+        $this->assertCount(0, $result->resolved);
+        $this->assertSame(4, SecurityAlerts::open()->where('ecosystem', Ecosystem::Npm)->count());
+    }
+
     public function test_it_remembers_when_it_last_checked(): void
     {
         $this->assertNull(SecurityAlerts::lastCheck());

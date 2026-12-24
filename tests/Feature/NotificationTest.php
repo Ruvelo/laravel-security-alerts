@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use RuntimeException;
@@ -29,8 +34,17 @@ class NotificationTest extends TestCase
     {
         parent::setUp();
 
+        // Before CISA's due date for the Livewire flaw (2026-04-03).
+        CarbonImmutable::setTestNow('2026-03-25 07:00');
         config()->set('security-alerts.notify.mail', ['maya@halyard.test', 'tom@halyard.test']);
         $this->fakeFeeds();
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+
+        parent::tearDown();
     }
 
     public function test_one_mail_for_everything_new_exploited_first(): void
@@ -132,16 +146,46 @@ class NotificationTest extends TestCase
 
     public function test_a_failed_send_is_tried_again_with_the_next_check(): void
     {
-        Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('SMTP is down'));
+        Exceptions::fake();
+        Notification::shouldReceive('sendNow')->once()->andThrow(new RuntimeException('SMTP is down'));
 
-        try {
-            SecurityAlerts::check();
-            $this->fail('No exception');
-        } catch (RuntimeException $e) {
-            $this->assertSame('SMTP is down', $e->getMessage());
-        }
+        $this->assertSame(0, SecurityAlerts::check()->notified, 'reported, not thrown: the check itself went fine');
 
+        Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'SMTP is down');
         $this->assertSame(13, SecurityAlert::query()->whereNull('notified_at')->count());
+    }
+
+    public function test_a_broken_slack_webhook_does_not_hold_back_the_mail_or_repeat_it(): void
+    {
+        Exceptions::fake();
+        config()->set('mail.default', 'array');
+        config()->set('security-alerts.notify.slack', 'https://hooks.slack.com/services/T000/B000/XXXX');
+        $slack = [];
+        $stack = HandlerStack::create(new MockHandler([new Response(500), new Response(500), new Response(200, [], 'ok')]));
+        $stack->push(Middleware::history($slack));
+        $this->app->instance(Client::class, new Client(['handler' => $stack]));
+        $mails = 0;
+        Event::listen(MessageSent::class, function () use (&$mails): void {
+            $mails++;
+        });
+
+        $this->assertSame(13, SecurityAlerts::check()->notified, 'the mail went out');
+        $this->assertSame(1, $mails);
+        $this->assertCount(1, $slack);
+        $this->assertSame(0, SecurityAlert::query()->whereNull('notified_at')->count());
+        Exceptions::assertReported(ServerException::class);
+
+        // Next day: Slack is tried again with what it missed; the mail is not sent again.
+        SecurityAlerts::check(fresh: true);
+        $this->assertSame(1, $mails);
+        $this->assertCount(2, $slack);
+        $this->assertCount(2 + 13 + 1, json_decode((string) $slack[1]['request']->getBody(), true)['blocks'], 'the 13 it missed');
+
+        // Slack is back: it gets them once, then nothing more.
+        SecurityAlerts::check(fresh: true);
+        SecurityAlerts::check(fresh: true);
+        $this->assertCount(3, $slack);
+        $this->assertSame(1, $mails);
     }
 
     public function test_the_app_can_add_its_own_notifiables(): void
@@ -174,8 +218,10 @@ class NotificationTest extends TestCase
         SecurityAlerts::check();
 
         Notification::assertSentOnDemand(VulnerabilitiesFound::class, function (VulnerabilitiesFound $notification, array $channels, AnonymousNotifiable $notifiable) {
-            $this->assertSame(['mail', 'slack'], $channels);
-            $this->assertSame('https://hooks.slack.com/services/T000/B000/XXXX', $notifiable->routes['slack']);
+            if ($channels !== ['slack']) {
+                return false;
+            }
+            $this->assertSame(['slack' => 'https://hooks.slack.com/services/T000/B000/XXXX'], $notifiable->routes, 'each channel is sent on its own');
 
             $payload = $notification->toSlack($notifiable)->toArray();
             $this->assertSame('Halyard: exploited vulnerability in livewire/livewire, patch today', $payload['text']);
@@ -241,6 +287,42 @@ class NotificationTest extends TestCase
         $this->assertMatchesRegularExpression('#</ul>\s*<p[^>]*>You\'ll hear about each of these once.#', $html);
         $this->assertLessThan(strpos($html, 'predis/predis'), strpos($html, 'livewire/livewire'), 'Exploited first');
         $this->assertStringNotContainsStringIgnoringCase('valtry', $html);
+    }
+
+    public function test_the_mail_says_when_cisas_due_date_has_passed(): void
+    {
+        SecurityAlerts::check(notify: false);
+        CarbonImmutable::setTestNow('2026-04-10 07:00');
+
+        $notification = new VulnerabilitiesFound(SecurityAlerts::open());
+        $text = html_entity_decode(strip_tags((string) $notification->toMail(new AnonymousNotifiable)->render()), ENT_QUOTES);
+
+        $this->assertStringContainsString('In CISA\'s catalogue since 20 March 2026; overdue since 3 April 2026, the date US agencies had to patch by.', $text);
+        $this->assertStringContainsString('In CISA KEV since 2026-03-20, overdue since 2026-04-03', $notification->toSlack(new AnonymousNotifiable)->toArray()['blocks'][2]['text']['text']);
+    }
+
+    public function test_the_mail_counts_what_the_check_could_not_vouch_for(): void
+    {
+        Notification::fake();
+        $this->lockfile('npm', ['lockfileVersion' => 3, 'packages' => [
+            '' => ['name' => 'halyard'],
+            'node_modules/form-data' => ['version' => '4.0.3'],
+            'node_modules/ui-kit' => ['version' => '1.0.0', 'resolved' => 'git+ssh://git@github.com/halyard/ui-kit.git#0f1e2d3'],
+        ]]);
+        config()->set('security-alerts.ignore', [['id' => 'CVE-2025-54068', 'until' => '2026-01-31']]);
+
+        SecurityAlerts::check();
+
+        Notification::assertSentOnDemand(VulnerabilitiesFound::class, function (VulnerabilitiesFound $notification) {
+            $this->assertSame(1, $notification->unchecked);
+            $this->assertCount(1, $notification->notes);
+            $this->assertSame('1 package couldn\'t be checked and 1 note. Run php artisan security-alerts:check for the details.', $notification->caveats());
+            $text = html_entity_decode(strip_tags((string) $notification->toMail(new AnonymousNotifiable)->render()), ENT_QUOTES);
+            $this->assertStringContainsString('1 package couldn\'t be checked and 1 note.', $text);
+            $this->assertStringContainsString('was ignored until 2026-01-31: it is reported again.', $text);
+
+            return true;
+        });
     }
 
     public function test_advisory_text_cannot_inject_markup_into_the_mail(): void

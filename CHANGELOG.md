@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-24
+
+### Added
+
+- A failing check no longer looks like all clear. `SecurityAlerts::lastCheck()` also gives `problems`, `notes`, `unchecked`, `last_complete_at`, `incomplete_since` and `incomplete_runs`. The health check warns when the last check was incomplete and fails once none has been complete for `incomplete.fail_after_days` (3; `->failAfterDaysIncomplete()`). The weekly digest says when the last complete check was and what failed since, with the count line and notes. After `incomplete.notify_after` (3) incomplete scheduled checks in a row, one `CheckIncomplete` notification goes out, and again only after a complete check.
+
+- `security-alerts:check` lists packages not checked and notes under the table (they were only in `--json`), with "…and N more" past ten.
+- KEV findings past CISA's due date say "overdue since <date>" in the command, the mail and Slack, instead of "patch by".
+- The alert mail and Slack message end with a count line when the check couldn't vouch for everything ("2 packages couldn't be checked and 1 note"), and the mail lists the notes.
+- Malicious packages (OSV `MAL-` records) show as **Malicious**, "remove it", ranked with exploited ones, and are counted in the summary.
+
+- Ignoring an advisory, with a reason and an expiry: composer.json's `config.audit.ignore` (a list of ids, or ids with reasons) and a new `ignore` config list of `['id' => ..., 'reason' => ..., 'until' => 'YYYY-MM-DD']`. Ignored findings are listed by the command and in `--json`, not hidden; once `until` has passed they alert again.
+
+- `npm-shrinkwrap.json` (preferred when both are there, as npm does) and `bun.lock` are read when `npm.lockfile` is null. A `yarn.lock`, `pnpm-lock.yaml` or `bun.lockb` without one of them adds a note saying npm packages weren't checked, instead of a clean-looking report.
+
+### Changed
+
+- Requires `ruvelo/security-advisories` ^1.3.
+- `composer.include_dev` takes `null`: Composer's dev packages are checked when they are installed (`vendor/composer/installed.json` says so), since many servers run `composer install` without `--no-dev`, and a dev tool there can be exploited (Ignition's CVE-2021-3129 is in CISA's catalogue). Recommended; the default stays `false`, so nothing changes until you set it.
+- Composer versions come from `vendor/composer/installed.json` when it is there: a package whose installed version differs from `composer.lock` is checked at the installed version, with a note.
+- HTTP goes through Laravel's `Http` facade by default (`Ruvelo\SecurityAlerts\Http\HttpFacadeClient`, a PSR-18 client), so `Http::fake()` and `Http::preventStrayRequests()` work in your app's tests, and the app's global HTTP options, a proxy for one, apply. A client bound to `Psr\Http\Client\ClientInterface` is still used instead.
+- The daily check runs at a minute between 07:00 and 07:59 picked from a hash of the app's key (or name and URL), the same every day, instead of every app at 07:00 exactly. `schedule.time` now defaults to null; an hour alone (`05`) spreads within that hour, and `HH:MM` is used exactly, so a published config that still says `07:00` keeps 07:00 (set it to null to spread). Its overlap lock expires after an hour (`withoutOverlapping(60)`) rather than 24, so a run that died doesn't make the next day's check skip.
+
+### Fixed
+
+- Docs: the exception classes (only `NotInstalled` extends `SecurityAlertsException`; the core's extend `SecurityAdvisoriesException`), what the Valtry and public paths have in common (they normally agree, not always at the same moment), and the README's screenshots are captioned as the demo.
+- An alert is no longer resolved when its package is now listed as not checked (installed from git or a path, an unreadable version) or named in a note. An ecosystem that wasn't checked still resolves nothing.
+- Notifications are sent per recipient and channel, each on its own: a broken Slack webhook no longer stops the mail, or makes it repeat every day. Only the failed delivery is tried again with the next check (what it still owes is kept in the cache). A failed send is reported, not thrown, so the check still records its result.
+- `security-alerts:check` exits with `3`, not `1`, when it couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error), so CI no longer reads an error as "vulnerable". With `--json` an error prints `{"error": "..."}`. `0`, `1` and `2` keep their meaning.
+- `RUVELO_ADVISORIES_SOURCE=public` in `.env` now survives `php artisan config:cache`: the config file reads it. Before, a cached config never saw it and Valtry was asked. A published config needs the new `source` line.
+
 ## [2.1.0] - 2026-12-17
 
 ### Changed
@@ -62,7 +93,8 @@ First release.
 - Exceptions extending `SecurityAlertsException`: `NotInstalled`, `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`.
 - Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`).
 
-[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Ruvelo/laravel-security-alerts/releases/tag/v1.0.0

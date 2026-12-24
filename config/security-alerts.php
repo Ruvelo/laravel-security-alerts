@@ -34,15 +34,30 @@ return [
     |--------------------------------------------------------------------------
     |
     | The check runs daily through Laravel's scheduler, which must already be
-    | running (`php artisan schedule:run` every minute). The weekly digest,
-    | off by default, lists everything still open, even when nothing changed.
+    | running (`php artisan schedule:run` every minute), at a minute between
+    | 07:00 and 07:59 picked from the app's key, so not every app asks the
+    | feeds at the same second; set an hour ("05") or an exact "05:30" to
+    | choose. The weekly digest, off by default, lists everything still
+    | open, even when nothing changed.
     |
     */
 
     'schedule' => [
         'enabled' => (bool) env('SECURITY_ALERTS_SCHEDULE', true),
-        'time' => env('SECURITY_ALERTS_TIME', '07:00'),
+        'time' => env('SECURITY_ALERTS_TIME'), // null: a minute past 07, fixed per app; "05": in that hour; "05:30": exactly
         'timezone' => null,
+    ],
+
+    /*
+    | A check is incomplete when a lockfile or source couldn't be read. After
+    | `notify_after` scheduled checks in a row like that, one "couldn't
+    | check" notification goes out (0 turns it off). The health check fails
+    | once no check has been complete for `fail_after_days`.
+    */
+
+    'incomplete' => [
+        'notify_after' => 3,
+        'fail_after_days' => 3,
     ],
 
     'digest' => [
@@ -56,23 +71,43 @@ return [
     | What gets checked
     |--------------------------------------------------------------------------
     |
-    | Exact versions come from the lockfiles. Composer's dev packages aren't
-    | deployed to production, so they're left out. npm's are kept: Laravel
-    | apps list front-end libraries (axios, Alpine...) as devDependencies
-    | because Vite bundles them into what visitors download.
+    | Exact versions come from the lockfiles, and Composer's from what is
+    | installed (vendor/composer/installed.json) when it differs. Composer's
+    | dev packages are checked when they are installed: many servers run
+    | `composer install` without --no-dev, and a dev tool reachable in
+    | production is a real risk. true or false always checks or skips them.
+    | npm's are kept: Laravel apps list front-end libraries (axios, Alpine...)
+    | as devDependencies because Vite bundles them into what visitors download.
     |
     */
 
     'composer' => [
         'lockfile' => null, // base_path('composer.lock')
-        'include_dev' => false,
+        'include_dev' => false, // null: when installed (vendor/composer/installed.json says); recommended
     ],
 
     'npm' => [
         'enabled' => true,
-        'lockfile' => null, // base_path('package-lock.json')
+        'lockfile' => null, // npm-shrinkwrap.json, package-lock.json or bun.lock in base_path()
         'include_dev' => true,
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ignored advisories
+    |--------------------------------------------------------------------------
+    |
+    | Advisories you have decided to live with, by advisory id, CVE or GHSA
+    | id, with a reason and, best, a date to look again. They are listed as
+    | ignored, never hidden, and alert again once `until` has passed.
+    | composer.json's "config.audit.ignore" (as `composer audit` reads it)
+    | counts too.
+    |
+    |     ['id' => 'CVE-2026-1234', 'reason' => 'Admin only', 'until' => '2027-03-31'],
+    |
+    */
+
+    'ignore' => [],
 
     /*
     |--------------------------------------------------------------------------
@@ -83,8 +118,10 @@ return [
     | serves the same Packagist, OSV and CISA KEV data. It is sent package names
     | only, never versions, and its answers are signature-checked. Whenever it
     | can't answer, the public feeds are used instead, automatically. Set
-    | SECURITY_ALERTS_SOURCE=public to never contact Valtry. Details in the
-    | README ("Data sources").
+    | SECURITY_ALERTS_SOURCE=public to never contact Valtry.
+    | RUVELO_ADVISORIES_SOURCE=public, shared by Ruvelo's packages, does the
+    | same and wins; it is read here, so it survives `config:cache`. Details
+    | in the README ("Where it looks, and what it sends").
     |
     | The public feeds are free and keyless. Packagist receives package names;
     | OSV receives the names and versions of your npm packages, as `npm audit`
@@ -94,7 +131,7 @@ return [
     |
     */
 
-    'source' => env('SECURITY_ALERTS_SOURCE', 'valtry'),
+    'source' => strtolower(trim((string) env('RUVELO_ADVISORIES_SOURCE'))) === 'public' ? 'public' : env('SECURITY_ALERTS_SOURCE', 'valtry'),
 
     'valtry_url' => 'https://valtry.co.uk/api/advisories/v1/query',
 

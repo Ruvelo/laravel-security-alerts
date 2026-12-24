@@ -139,6 +139,24 @@ class ValtrySourceTest extends TestCase
         $this->assertSame('public', SecurityAlerts::scan(fresh: true)->source);
     }
 
+    public function test_the_environment_survives_config_cache(): void
+    {
+        // config:cache reads .env once, into the cached config; later requests never see the variable.
+        $_ENV['RUVELO_ADVISORIES_SOURCE'] = $_SERVER['RUVELO_ADVISORIES_SOURCE'] = 'public';
+        try {
+            $cached = (require __DIR__.'/../../config/security-alerts.php')['source'];
+        } finally {
+            unset($_ENV['RUVELO_ADVISORIES_SOURCE'], $_SERVER['RUVELO_ADVISORIES_SOURCE']);
+        }
+        $this->assertSame('public', $cached);
+
+        $this->fakeValtry();
+        config()->set('security-alerts.source', $cached);
+
+        $this->assertSame('public', SecurityAlerts::scan(fresh: true)->source);
+        $this->assertSame(0, $this->valtryRequests());
+    }
+
     public function test_the_command_says_where_the_answer_came_from(): void
     {
         $this->fakeValtry();

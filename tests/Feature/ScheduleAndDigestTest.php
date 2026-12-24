@@ -24,9 +24,36 @@ class ScheduleAndDigestTest extends TestCase
         $this->assertCount(1, $events);
         $this->assertStringContainsString('security-alerts:check', (string) $events[0]->command);
         $this->assertStringContainsString('--notify', (string) $events[0]->command);
-        $this->assertSame('0 7 * * *', $events[0]->expression);
+        $this->assertSame(sprintf('%d 7 * * *', crc32((string) config('app.key')) % 60), $events[0]->expression);
         $this->assertTrue($events[0]->onOneServer);
         $this->assertTrue($events[0]->withoutOverlapping);
+        $this->assertSame(60, $events[0]->expiresAt);
+    }
+
+    public function test_apps_are_spread_across_the_hour_but_each_keeps_its_minute(): void
+    {
+        $minutes = [];
+        foreach (range(1, 20) as $i) {
+            config()->set('app.key', 'base64:'.base64_encode(str_repeat((string) $i, 32)));
+            $minutes[] = $this->events()[0]->expression;
+        }
+
+        $this->assertGreaterThan(5, count(array_unique($minutes)), 'not everyone at 07:00');
+        $this->assertSame($minutes[19], $this->events()[0]->expression, 'stable for one app');
+        foreach ($minutes as $expression) {
+            $this->assertMatchesRegularExpression('/^([0-9]|[1-5][0-9]) 7 \* \* \*$/', $expression);
+        }
+
+        config()->set('app.key', null);
+        config()->set('app.url', 'https://halyard.test');
+        $this->assertSame(sprintf('%d 7 * * *', crc32('Halyard|https://halyard.test') % 60), $this->events()[0]->expression, 'without a key, by name and URL');
+    }
+
+    public function test_an_hour_alone_is_spread_within_that_hour(): void
+    {
+        config()->set('security-alerts.schedule.time', '05');
+
+        $this->assertSame(sprintf('%d 5 * * *', crc32((string) config('app.key')) % 60), $this->events()[0]->expression);
     }
 
     public function test_the_time_and_timezone_are_configurable(): void
@@ -44,7 +71,7 @@ class ScheduleAndDigestTest extends TestCase
     {
         config()->set('security-alerts.schedule.time', '25:99');
 
-        $this->assertSame('0 7 * * *', $this->events()[0]->expression);
+        $this->assertSame(sprintf('%d 7 * * *', crc32((string) config('app.key')) % 60), $this->events()[0]->expression);
     }
 
     public function test_the_schedule_can_be_turned_off(): void

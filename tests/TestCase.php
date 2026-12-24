@@ -11,12 +11,10 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Orchestra\Testbench\TestCase as Orchestra;
-use Psr\Http\Client\ClientInterface;
 use Ruvelo\SecurityAlerts\Notifier;
 use Ruvelo\SecurityAlerts\Scanner;
 use Ruvelo\SecurityAlerts\SecurityAlerts;
 use Ruvelo\SecurityAlerts\SecurityAlertsServiceProvider;
-use Ruvelo\SecurityAlerts\Tests\Support\HttpFacadeClient;
 
 abstract class TestCase extends Orchestra
 {
@@ -26,9 +24,8 @@ abstract class TestCase extends Orchestra
     {
         parent::setUp();
 
-        // No test may reach Valtry, Packagist, OSV or CISA: the package's HTTP goes through the Http facade.
+        // No test may reach Valtry, Packagist, OSV or CISA: the package's HTTP goes through the Http facade by default.
         Http::preventStrayRequests();
-        $this->app->instance(ClientInterface::class, new HttpFacadeClient);
 
         // Retries wait between tries; tests don't.
         Sleep::fake();

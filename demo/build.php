@@ -28,11 +28,9 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Orchestra\Testbench\Foundation\Application;
-use Psr\Http\Client\ClientInterface;
 use Ruvelo\SecurityAlerts\Notifications\VulnerabilitiesFound;
 use Ruvelo\SecurityAlerts\SecurityAlerts;
 use Ruvelo\SecurityAlerts\SecurityAlertsServiceProvider;
-use Ruvelo\SecurityAlerts\Tests\Support\HttpFacadeClient;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -77,7 +75,6 @@ Artisan::call('migrate', ['--force' => true]);
 $fixture = fn (string $name): array => json_decode((string) file_get_contents(FIXTURES.'/'.$name), true, 512, JSON_THROW_ON_ERROR);
 
 Http::preventStrayRequests();
-app()->instance(ClientInterface::class, new HttpFacadeClient);
 Http::fake([
     'packagist.org/api/security-advisories/*' => Http::response($fixture('packagist.json')),
     'api.osv.dev/v1/querybatch' => Http::response($fixture('osv-querybatch.json')),
