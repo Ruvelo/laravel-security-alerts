@@ -60,7 +60,7 @@ Event::listen(\Ruvelo\SecurityAlerts\Events\VulnerabilityExploited::class, fn ($
 </code-snippet>
 @endverbatim
 
-Events carry `$event->alert` (a `SecurityAlert`): `VulnerabilityFound` (new), `VulnerabilityExploited` (newly known to be exploited, new or not), `VulnerabilityResolved` (no longer installed). The notifications are `Notifications\VulnerabilitiesFound` and `Notifications\WeeklyDigest` (opt-in, `SECURITY_ALERTS_DIGEST=true`).
+Events carry `$event->alert` (a `SecurityAlert`): `VulnerabilityFound` (new), `VulnerabilityExploited` (newly known to be exploited, new or not), `VulnerabilityResolved` (no longer installed). The notifications are `Notifications\VulnerabilitiesFound`, `Notifications\WeeklyDigest` (opt-in, `SECURITY_ALERTS_DIGEST=true`) and `Notifications\CheckIncomplete` (once, after `incomplete.notify_after` incomplete scheduled checks in a row).
 
 ### Scheduling
 
@@ -69,7 +69,7 @@ The package schedules `security-alerts:check --notify` daily at `07:00` itself (
 ### Optional integrations
 
 - Laravel Pulse: add `<livewire:security-alerts cols="4" rows="2" />` to `resources/views/vendor/pulse/dashboard.blade.php`.
-- spatie/laravel-health: `Health::checks([\Ruvelo\SecurityAlerts\Integrations\Health\SecurityAlertsCheck::new()])`; fails on exploited, warns from high (`->warnFrom('medium')`, `->failFrom('critical')`) and when no check ran for 48 hours.
+- spatie/laravel-health: `Health::checks([\Ruvelo\SecurityAlerts\Integrations\Health\SecurityAlertsCheck::new()])`; fails on exploited, warns from high (`->warnFrom('medium')`, `->failFrom('critical')`) when no check ran for 48 hours, and on an incomplete check (failing after `incomplete.fail_after_days`, 3).
 - laravel/mcp: with `SECURITY_ALERTS_MCP=true`, agents get a read-only `list_security_alerts` tool (`php artisan mcp:start security-alerts`).
 
 ### Tests

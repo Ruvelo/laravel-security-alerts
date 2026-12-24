@@ -68,6 +68,17 @@ abstract class AlertsNotification extends Notification
      */
     public function via(object $notifiable): array
     {
+        return self::channels($notifiable);
+    }
+
+    /**
+     * The channels the package's notifications use: the routes of the
+     * configured mail and Slack, or `notify.via` for the app's notifiables.
+     *
+     * @return list<string>
+     */
+    public static function channels(object $notifiable): array
+    {
         if ($notifiable instanceof AnonymousNotifiable) {
             return array_keys($notifiable->routes);
         }

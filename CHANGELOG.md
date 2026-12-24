@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A failing check no longer looks like all clear. `SecurityAlerts::lastCheck()` also gives `problems`, `notes`, `unchecked`, `last_complete_at`, `incomplete_since` and `incomplete_runs`. The health check warns when the last check was incomplete and fails once none has been complete for `incomplete.fail_after_days` (3; `->failAfterDaysIncomplete()`). The weekly digest says when the last complete check was and what failed since, with the count line and notes. After `incomplete.notify_after` (3) incomplete scheduled checks in a row, one `CheckIncomplete` notification goes out, and again only after a complete check.
+
 - `security-alerts:check` lists packages not checked and notes under the table (they were only in `--json`), with "…and N more" past ten.
 - KEV findings past CISA's due date say "overdue since <date>" in the command, the mail and Slack, instead of "patch by".
 - The alert mail and Slack message end with a count line when the check couldn't vouch for everything ("2 packages couldn't be checked and 1 note"), and the mail lists the notes.

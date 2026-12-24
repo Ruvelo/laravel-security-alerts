@@ -45,6 +45,18 @@ return [
         'timezone' => null,
     ],
 
+    /*
+    | A check is incomplete when a lockfile or source couldn't be read. After
+    | `notify_after` scheduled checks in a row like that, one "couldn't
+    | check" notification goes out (0 turns it off). The health check fails
+    | once no check has been complete for `fail_after_days`.
+    */
+
+    'incomplete' => [
+        'notify_after' => 3,
+        'fail_after_days' => 3,
+    ],
+
     'digest' => [
         'enabled' => (bool) env('SECURITY_ALERTS_DIGEST', false),
         'day' => 'monday',

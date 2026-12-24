@@ -116,7 +116,7 @@ In GitHub Actions, after `composer install`:
 
 What it has seen lives in one small table, `security_alerts` (the migration loads automatically). A table rather than the cache, because deploys often run `cache:clear`, and a cleared cache would send every old alert again. It also gives each finding a history: when it was first seen, when it was sent, when it became exploited, when it was fixed.
 
-A finding is one advisory on one package. It's **new** the first time a check sees it, or if it comes back after being fixed. It's **exploited** the first time the check sees its CVE in CISA's catalogue. It's **resolved** when a complete check of its ecosystem no longer finds it. Alerts that couldn't be sent (no one configured yet, mail down) wait for the next check. Each recipient and channel is sent to on its own: if Slack's webhook is broken, the mail still goes out and isn't sent again the next day; only Slack is tried again, with what it missed. Failed sends are reported to your exception handler, and never stop the check.
+A finding is one advisory on one package. It's **new** the first time a check sees it, or if it comes back after being fixed. It's **exploited** the first time the check sees its CVE in CISA's catalogue. It's **resolved** when a complete check of its ecosystem no longer finds it. A check that couldn't read a lockfile or source is **incomplete**: it resolves nothing, and it never passes for all clear. `SecurityAlerts::lastCheck()` keeps when the last complete check ran; the weekly digest states it, the health check warns and then fails, and after three incomplete scheduled checks in a row one "couldn't check" notification goes out. Alerts that couldn't be sent (no one configured yet, mail down) wait for the next check. Each recipient and channel is sent to on its own: if Slack's webhook is broken, the mail still goes out and isn't sent again the next day; only Slack is tried again, with what it missed. Failed sends are reported to your exception handler, and never stop the check.
 
 ## Configuration
 
@@ -134,6 +134,8 @@ php artisan vendor:publish --tag=security-alerts-config
 | `notify.min_severity` | `null` (`SECURITY_ALERTS_MIN_SEVERITY`) | Skip new findings below `critical`, `high`, `medium` or `low`. Exploited ones are always sent |
 | `schedule.enabled` | `true` (`SECURITY_ALERTS_SCHEDULE`) | Schedule the daily check |
 | `schedule.time`, `schedule.timezone` | `07:00` (`SECURITY_ALERTS_TIME`), app timezone | When |
+| `incomplete.notify_after` | `3` | After this many scheduled checks in a row couldn't check everything, send one "couldn't check" notification (`CheckIncomplete`). Sent again only after a complete check. `0` turns it off |
+| `incomplete.fail_after_days` | `3` | The health check fails once no check has been complete for this many days |
 | `digest.enabled` | `false` (`SECURITY_ALERTS_DIGEST`) | A weekly email of everything still open, even when nothing changed |
 | `digest.day`, `digest.time` | `monday`, `08:00` | When |
 | `composer.lockfile` | `base_path('composer.lock')` | |
@@ -290,7 +292,7 @@ Health::checks([
 ]);
 ```
 
-It also warns when no check has run for 48 hours, which usually means the scheduler stopped.
+It also warns when no check has run for 48 hours, which usually means the scheduler stopped, and when the last check was incomplete (a lockfile or source couldn't be read). It fails once no check has been complete for 3 days (`incomplete.fail_after_days`, or `->failAfterDaysIncomplete(7)`).
 
 ### MCP for AI agents
 

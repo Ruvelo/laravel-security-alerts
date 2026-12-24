@@ -115,7 +115,7 @@ class Notifier
     public function sendDigest(): Collection
     {
         $alerts = SecurityAlert::query()->open()->worstFirst()->get();
-        $digest = new WeeklyDigest($alerts);
+        $digest = new WeeklyDigest($alerts, SecurityAlerts::lastCheck());
 
         foreach ($this->deliveries() as [$notifiable, $channel]) {
             $this->deliver($notifiable, $channel, $digest);
