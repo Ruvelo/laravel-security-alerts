@@ -187,6 +187,61 @@ class ScanTest extends TestCase
         $this->assertSame([], array_filter($report->findings, fn (Finding $f) => $f->ecosystem === Ecosystem::Npm));
     }
 
+    public function test_a_yarn_lock_without_a_package_lock_is_a_note(): void
+    {
+        $dir = sys_get_temp_dir().'/halyard-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        touch($dir.'/yarn.lock');
+        $this->beforeApplicationDestroyed(fn () => exec('rm -rf '.escapeshellarg($dir)));
+        $this->app->setBasePath($dir);
+        config()->set('security-alerts.npm.lockfile', null);
+        $this->fakeFeeds();
+
+        $report = SecurityAlerts::scan();
+
+        $this->assertTrue($report->isComplete(), 'a note, not a problem');
+        $this->assertStringContainsString('yarn.lock', $report->notes[0]->message);
+        $this->assertSame(0, $report->packageCount(Ecosystem::Npm));
+    }
+
+    public function test_npm_shrinkwrap_is_preferred_as_npm_does(): void
+    {
+        $dir = sys_get_temp_dir().'/halyard-'.bin2hex(random_bytes(4));
+        mkdir($dir);
+        copy(self::FIXTURES.'/package-lock.json', $dir.'/npm-shrinkwrap.json');
+        file_put_contents($dir.'/package-lock.json', '{"lockfileVersion": 3, "packages": {}}');
+        $this->beforeApplicationDestroyed(fn () => exec('rm -rf '.escapeshellarg($dir)));
+        $this->app->setBasePath($dir);
+        config()->set('security-alerts.npm.lockfile', null);
+        $this->fakeFeeds();
+
+        $this->assertSame(38, SecurityAlerts::scan()->packageCount(Ecosystem::Npm));
+    }
+
+    public function test_a_bun_lock_can_be_configured(): void
+    {
+        $path = sys_get_temp_dir().'/halyard-'.bin2hex(random_bytes(4)).'/bun.lock';
+        mkdir(dirname($path));
+        file_put_contents($path, <<<'LOCK'
+            {
+              "lockfileVersion": 1,
+              "workspaces": { "": { "name": "halyard", "dependencies": { "axios": "^1.7.0", }, }, },
+              "packages": {
+                "axios": ["axios@1.20.0", "", { "dependencies": { "form-data": "^4.0.0", }, }, "sha512-x"],
+                "form-data": ["form-data@4.0.3", "", {}, "sha512-y"],
+              },
+            }
+            LOCK);
+        $this->beforeApplicationDestroyed(fn () => exec('rm -rf '.escapeshellarg(dirname($path))));
+        config()->set('security-alerts.npm.lockfile', $path);
+        $this->fakeFeeds();
+
+        $report = SecurityAlerts::scan();
+
+        $this->assertSame(2, $report->packageCount(Ecosystem::Npm));
+        $this->assertContains('form-data', array_map(fn (Finding $f) => $f->package, $report->findings));
+    }
+
     public function test_no_package_lock_is_normal(): void
     {
         config()->set('security-alerts.npm.lockfile', '/nowhere/package-lock.json');

@@ -73,7 +73,7 @@ return [
 
     'npm' => [
         'enabled' => true,
-        'lockfile' => null, // base_path('package-lock.json')
+        'lockfile' => null, // npm-shrinkwrap.json, package-lock.json or bun.lock in base_path()
         'include_dev' => true,
     ],
 

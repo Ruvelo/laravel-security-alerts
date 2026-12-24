@@ -52,7 +52,7 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 
 ## Features
 
-- **Composer and npm**: exact versions from `composer.lock` and, if you have one, `package-lock.json` (lockfile versions 1 to 3). Missing files are fine.
+- **Composer and npm**: exact versions from `composer.lock` and, if you have one, `npm-shrinkwrap.json`, `package-lock.json` (lockfile versions 1 to 3) or `bun.lock`. Missing files are fine. A `yarn.lock`, `pnpm-lock.yaml` or `bun.lockb` isn't read: the report says so in a note rather than looking clean. Packages installed from git, a file or a link aren't registry releases, so they're listed as not checked.
 - **What actually runs**: with `vendor/composer/installed.json` present, installed versions win over the lockfile (a difference is shown as a note), and Composer's dev packages are checked when they are installed. On a server deployed without `--no-dev`, Ignition or a debug bar is a real risk.
 - **Exploited in the wild first**: CVEs in CISA's KEV catalogue are marked, with the date added and the due date, and ranked above everything else.
 - **What to update to**: the fixed version is worked out from the advisory's ranges with `composer/semver`, including ranges split by minor version. When an advisory only names the last affected release, it says so (`>2.10.1`).
@@ -79,7 +79,7 @@ By default a check asks [Valtry's Advisory API](https://valtry.co.uk/docs/api/ad
 |---|---|---|
 | Valtry Advisory API (default) | Composer and npm packages, and which advisories CISA lists as exploited | **Package names only**, and a random nonce. Never versions: they are matched on your server |
 | [Packagist security advisories](https://packagist.org/apidoc#list-security-advisories) (fallback, or `public`) | Composer packages. It's the API `composer audit` uses, fed by the GitHub Advisory Database and FriendsOfPHP | Package names, in a POST of up to 200 at a time |
-| [OSV.dev](https://osv.dev) (fallback, or `public`) | npm packages from `package-lock.json` | Package names and versions; then each matching advisory is fetched by its ID |
+| [OSV.dev](https://osv.dev) (fallback, or `public`) | npm packages from the JavaScript lockfile | Package names and versions; then each matching advisory is fetched by its ID |
 | [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) (fallback, or `public`) | Which CVEs are being exploited | Nothing: the catalogue is downloaded whole |
 
 - **Signed answers.** Valtry's answers carry an Ed25519 signature that is checked against keys built into the package (needs PHP's `sodium` extension), along with the nonce and the list of packages asked about. An answer that fails any check is discarded.
@@ -136,8 +136,8 @@ php artisan vendor:publish --tag=security-alerts-config
 | `digest.day`, `digest.time` | `monday`, `08:00` | When |
 | `composer.lockfile` | `base_path('composer.lock')` | |
 | `composer.include_dev` | `null` | Dev packages are checked when they are installed (`vendor/composer/installed.json` says so), as on a server deployed without `--no-dev`. `true` or `false` always checks or skips them |
-| `npm.enabled` | `true` | Check `package-lock.json` when there is one |
-| `npm.lockfile` | `base_path('package-lock.json')` | |
+| `npm.enabled` | `true` | Check the JavaScript lockfile when there is one |
+| `npm.lockfile` | `null` | The first of `npm-shrinkwrap.json`, `package-lock.json` and `bun.lock` in `base_path()`, as npm prefers the shrinkwrap. Or a path to one |
 | `npm.include_dev` | `true` | Laravel apps list axios, Alpine and friends as devDependencies because Vite bundles them, so they count |
 | `source` | `valtry` | `valtry` or `public` (`SECURITY_ALERTS_SOURCE`) |
 | `valtry_url` | Valtry's Advisory API | |

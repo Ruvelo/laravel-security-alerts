@@ -11,7 +11,9 @@ use Psr\SimpleCache\CacheInterface;
 use Ruvelo\SecurityAdvisories\Cache\ResponseCache;
 use Ruvelo\SecurityAdvisories\Cache\Ttls;
 use Ruvelo\SecurityAdvisories\Http\JsonClient;
+use Ruvelo\SecurityAdvisories\Packages\BunLockReader;
 use Ruvelo\SecurityAdvisories\Packages\ComposerLockReader;
+use Ruvelo\SecurityAdvisories\Packages\NpmLockfiles;
 use Ruvelo\SecurityAdvisories\Packages\NpmLockReader;
 use Ruvelo\SecurityAdvisories\Report;
 use Ruvelo\SecurityAdvisories\Scanner as Core;
@@ -54,7 +56,10 @@ class Scanner
 
         // A missing package-lock.json is normal: not every app has one.
         if (config('security-alerts.npm.enabled', true)) {
-            $readers[] = new NpmLockReader($this->path('npm'), (bool) config('security-alerts.npm.include_dev', true));
+            $lockfile = config('security-alerts.npm.lockfile');
+            $readers[] = is_string($lockfile) && $lockfile !== ''
+                ? (basename($lockfile) === 'bun.lock' ? new BunLockReader($lockfile) : new NpmLockReader($lockfile, (bool) config('security-alerts.npm.include_dev', true)))
+                : NpmLockfiles::in(base_path(), (bool) config('security-alerts.npm.include_dev', true));
             $public[] = new OsvSource($http, $cache, $this->url('osv', OsvSource::URL));
         }
 

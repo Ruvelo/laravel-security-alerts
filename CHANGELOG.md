@@ -6,11 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `npm-shrinkwrap.json` (preferred when both are there, as npm does) and `bun.lock` are read when `npm.lockfile` is null. A `yarn.lock`, `pnpm-lock.yaml` or `bun.lockb` without one of them adds a note saying npm packages weren't checked, instead of a clean-looking report.
+
 ### Changed
 
 - `composer.include_dev` now defaults to `null`: Composer's dev packages are checked when they are installed (`vendor/composer/installed.json` says so), since many servers run `composer install` without `--no-dev`, and a dev tool there can be exploited (Ignition's CVE-2021-3129 is in CISA's catalogue). `true` and `false` work as before; without `installed.json` they are left out, as before.
 - Composer versions come from `vendor/composer/installed.json` when it is there: a package whose installed version differs from `composer.lock` is checked at the installed version, with a note.
-
 - HTTP goes through Laravel's `Http` facade by default (`Ruvelo\SecurityAlerts\Http\HttpFacadeClient`, a PSR-18 client), so `Http::fake()` and `Http::preventStrayRequests()` work in your app's tests, and the app's global HTTP options, a proxy for one, apply. A client bound to `Psr\Http\Client\ClientInterface` is still used instead.
 
 ## [2.1.0] - 2026-12-17
