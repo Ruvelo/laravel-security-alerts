@@ -59,7 +59,7 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 - **Quiet**: each finding is sent once, and once more if it becomes exploited. Fixed ones are closed when the package is updated. A failed feed never closes anything, and a `cache:clear` never re-sends.
 - **Mail, Slack and your own notifiables**, plus events (`VulnerabilityFound`, `VulnerabilityExploited`, `VulnerabilityResolved`) to hook anything else.
 - **Scheduled for you**: a daily check at 07:00, an optional weekly digest.
-- **CI-ready command**: `--fail-on=exploited|critical|high|medium|any`, `--json`, exit code 2 when it couldn't check everything.
+- **CI-ready command**: `--fail-on=exploited|critical|high|medium|any`, `--json`, exit code 2 when it couldn't check everything, 3 when it couldn't run.
 - **No keys**: signed answers from Valtry's Advisory API (package names only, never versions), or Packagist, OSV.dev and CISA directly, which is also the automatic fallback and the opt-out (`SECURITY_ALERTS_SOURCE=public`).
 - **Optional extras**: a [Laravel Pulse](https://pulse.laravel.com) card, a [spatie/laravel-health](https://github.com/spatie/laravel-health) check, an MCP tool for AI agents and [Laravel Boost](https://laravel.com/docs/boost) guidelines. None is required.
 
@@ -102,7 +102,7 @@ php artisan security-alerts:check
 | `--notify` | Remember findings and send alerts for new ones. This is what the scheduler runs; without it, the command changes nothing |
 | `--fresh` | Ignore cached feeds |
 
-Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete.
+Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete, `3` the check couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error). With `--json`, an error prints `{"error": "..."}`.
 
 In GitHub Actions, after `composer install`:
 

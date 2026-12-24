@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
+use Ruvelo\SecurityAdvisories\Report;
 use Ruvelo\SecurityAlerts\Console\CheckCommand;
 use Ruvelo\SecurityAlerts\Models\SecurityAlert;
 use Ruvelo\SecurityAlerts\Notifications\VulnerabilitiesFound;
+use Ruvelo\SecurityAlerts\Scanner;
 use Ruvelo\SecurityAlerts\Tests\TestCase;
 
 class CheckCommandTest extends TestCase
@@ -71,7 +74,7 @@ class CheckCommandTest extends TestCase
 
         $this->artisan('security-alerts:check --notify')
             ->expectsOutputToContain('Run: php artisan migrate')
-            ->assertFailed();
+            ->assertExitCode(CheckCommand::ERROR);
     }
 
     public function test_fail_on_thresholds_for_ci(): void
@@ -100,8 +103,40 @@ class CheckCommandTest extends TestCase
 
         $this->artisan('security-alerts:check --fail-on=severe')
             ->expectsOutputToContain('"severe" isn\'t a threshold')
-            ->assertExitCode(1);
+            ->assertExitCode(CheckCommand::ERROR);
         Http::assertNothingSent();
+    }
+
+    public function test_errors_exit_with_3_and_never_look_like_findings(): void
+    {
+        $this->assertSame(3, CheckCommand::ERROR);
+
+        $this->assertSame(CheckCommand::ERROR, Artisan::call('security-alerts:check --json --fail-on=severe'));
+        $json = json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame(['error'], array_keys($json));
+        $this->assertStringContainsString('"severe" isn\'t a threshold', $json['error']);
+
+        Schema::drop('security_alerts');
+        $this->fakeFeeds();
+        $this->assertSame(CheckCommand::ERROR, Artisan::call('security-alerts:check --json --notify'));
+        $this->assertStringContainsString('php artisan migrate', json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR)['error']);
+    }
+
+    public function test_an_internal_error_exits_with_3(): void
+    {
+        $this->app->instance(Scanner::class, new class extends Scanner
+        {
+            public function scan(bool $fresh = false): Report
+            {
+                throw new RuntimeException('Disk on fire');
+            }
+        });
+
+        $this->assertSame(CheckCommand::ERROR, Artisan::call('security-alerts:check'));
+        $this->assertStringContainsString('Disk on fire', Artisan::output());
+
+        $this->assertSame(CheckCommand::ERROR, Artisan::call('security-alerts:check --json'));
+        $this->assertSame(['error' => 'Disk on fire'], json_decode(Artisan::output(), true, 512, JSON_THROW_ON_ERROR));
     }
 
     public function test_json(): void

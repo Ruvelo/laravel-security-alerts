@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `security-alerts:check` exits with `3`, not `1`, when it couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error), so CI no longer reads an error as "vulnerable". With `--json` an error prints `{"error": "..."}`. `0`, `1` and `2` keep their meaning.
+
 - `RUVELO_ADVISORIES_SOURCE=public` in `.env` now survives `php artisan config:cache`: the config file reads it. Before, a cached config never saw it and Valtry was asked. A published config needs the new `source` line.
 
 ## [2.1.0] - 2026-12-17

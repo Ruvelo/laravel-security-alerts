@@ -15,11 +15,15 @@ use Ruvelo\SecurityAdvisories\Threshold;
 use Ruvelo\SecurityAlerts\Exceptions\SecurityAlertsException;
 use Ruvelo\SecurityAlerts\SecurityAlerts;
 use Symfony\Component\Console\Helper\TableSeparator;
+use Throwable;
 
 class CheckCommand extends Command
 {
     /** Exit code when a source or lockfile couldn't be read, so the answer is incomplete. */
     public const INCOMPLETE = 2;
+
+    /** Exit code when the check couldn't run: a bad option, the migration missing, an internal error. */
+    public const ERROR = 3;
 
     protected $signature = 'security-alerts:check
         {--fail-on= : Exit with 1 when a finding is at least: exploited, critical, high, medium or any}
@@ -41,9 +45,11 @@ class CheckCommand extends Command
                 $report = SecurityAlerts::scan((bool) $this->option('fresh'));
             }
         } catch (SecurityAlertsException|SecurityAdvisoriesException $e) {
-            $this->components->error($e->getMessage());
+            return $this->couldNotRun($e->getMessage());
+        } catch (Throwable $e) {
+            report($e);
 
-            return self::FAILURE;
+            return $this->couldNotRun($e->getMessage());
         }
 
         if ($this->option('json')) {
@@ -61,6 +67,21 @@ class CheckCommand extends Command
         }
 
         return $report->isComplete() ? self::SUCCESS : self::INCOMPLETE;
+    }
+
+    /**
+     * The check couldn't run. Never 1, which CI reads as "vulnerable", and
+     * with --json still JSON.
+     */
+    private function couldNotRun(string $message): int
+    {
+        if ($this->option('json')) {
+            $this->line((string) json_encode(['error' => $message], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+        } else {
+            $this->components->error($message);
+        }
+
+        return self::ERROR;
     }
 
     private function render(Report $report): void

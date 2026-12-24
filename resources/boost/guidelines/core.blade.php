@@ -16,7 +16,7 @@ php artisan security-alerts:check --fresh              # skip the cached feeds
 
 To accept a finding for now, add it to the config's `ignore` list (`['id' => 'CVE-...', 'reason' => '...', 'until' => 'YYYY-MM-DD']`) or composer.json's `config.audit.ignore`, with a reason; never delete its alert row. Ignored findings are still listed, and alert again after `until`.
 
-Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete. After updating a dependency, run `security-alerts:check` to confirm the finding is gone. Fix exploited findings first; `fixed_in` is the version to update to (`>2.10.1` means "the first release after 2.10.1").
+Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete, `3` the check couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error). With `--json`, an error prints `{"error": "..."}`. After updating a dependency, run `security-alerts:check` to confirm the finding is gone. Fix exploited findings first; `fixed_in` is the version to update to (`>2.10.1` means "the first release after 2.10.1").
 
 ### PHP API
 
