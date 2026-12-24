@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Http;
@@ -21,8 +22,16 @@ class CheckCommandTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+
+        parent::tearDown();
+    }
+
     public function test_a_table_exploited_first_and_a_summary(): void
     {
+        CarbonImmutable::setTestNow('2026-03-25 07:00');
         $this->fakeFeeds();
 
         $code = Artisan::call('security-alerts:check');
@@ -37,6 +46,57 @@ class CheckCommandTest extends TestCase
         $this->assertStringContainsString('Checked 67 Composer and 38 npm packages via public feeds.', $output);
         $this->assertLessThan(strpos($output, 'predis/predis'), strpos($output, 'livewire/livewire'));
         $this->assertStringNotContainsStringIgnoringCase('valtry', $output);
+    }
+
+    public function test_a_kev_due_date_in_the_past_is_overdue(): void
+    {
+        CarbonImmutable::setTestNow('2026-04-10 07:00');
+        $this->fakeFeeds();
+
+        $this->artisan('security-alerts:check')
+            ->expectsOutputToContain('In CISA KEV since 2026-03-20, overdue since 2026-04-03')
+            ->doesntExpectOutputToContain('patch by');
+    }
+
+    public function test_packages_not_checked_and_notes_are_listed_under_the_table(): void
+    {
+        $this->fakeFeeds();
+        $this->lockfile('npm', ['lockfileVersion' => 3, 'packages' => [
+            '' => ['name' => 'halyard'],
+            'node_modules/form-data' => ['version' => '4.0.3', 'resolved' => 'https://registry.npmjs.org/form-data/-/form-data-4.0.3.tgz'],
+            'node_modules/ui-kit' => ['version' => '1.0.0', 'resolved' => 'git+ssh://git@github.com/halyard/ui-kit.git#0f1e2d3'],
+        ]]);
+        config()->set('security-alerts.ignore', [['id' => 'CVE-2025-54068', 'reason' => 'Waiting for 4.0', 'until' => '2026-01-31']]);
+
+        Artisan::call('security-alerts:check');
+        $output = Artisan::output();
+
+        $this->assertStringContainsString('Not checked (1)', $output);
+        $this->assertMatchesRegularExpression('/ui-kit git\+ssh:\/\/github\.com\/halyard\/ui-kit\.git#0f1e2d3 .+/', $output);
+        $this->assertStringContainsString('Notes (1)', $output);
+        $this->assertStringContainsString('was ignored until 2026-01-31 (Waiting for 4.0): it is reported again.', $output);
+        $this->assertLessThan(strpos($output, 'Not checked'), strpos($output, 'Checked 67 Composer'));
+    }
+
+    public function test_a_malicious_package_says_remove_it(): void
+    {
+        $this->fakeFeeds([
+            'api.osv.dev/v1/querybatch' => Http::response(['results' => [['vulns' => [['id' => 'MAL-2026-1234', 'modified' => '2026-12-01T00:00:00Z']]]]]),
+            'api.osv.dev/v1/vulns/*' => Http::response([
+                'id' => 'MAL-2026-1234',
+                'summary' => 'Malicious code in left-padder (npm)',
+                'modified' => '2026-12-01T00:00:00Z',
+                'affected' => [['package' => ['ecosystem' => 'npm', 'name' => 'left-padder'], 'ranges' => [['type' => 'SEMVER', 'events' => [['introduced' => '0']]]]]],
+            ]),
+        ]);
+        $this->lockfile('npm', ['lockfileVersion' => 3, 'packages' => ['' => ['name' => 'halyard'], 'node_modules/left-padder' => ['version' => '1.0.2']]]);
+
+        Artisan::call('security-alerts:check');
+        $output = Artisan::output();
+
+        $this->assertMatchesRegularExpression('/Malicious\s+│ left-padder npm\s+│ 1\.0\.2\s+│ remove it/u', $output);
+        $this->assertStringContainsString('Malicious package: remove left-padder today.', $output);
+        $this->assertStringContainsString('1 malicious', $output);
     }
 
     public function test_it_changes_nothing_without_notify(): void

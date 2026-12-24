@@ -104,6 +104,8 @@ php artisan security-alerts:check
 
 Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete, `3` the check couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error). With `--json`, an error prints `{"error": "..."}`.
 
+Under the table it lists what it couldn't vouch for: **Ignored** findings, packages **Not checked** (installed from git, a path or a link, so not comparable with advisories) and **Notes** (an advisory without readable affected versions, a lockfile it doesn't read, `vendor/` differing from `composer.lock`). They don't change the exit code; `--json` has them all. A KEV finding whose CISA due date has passed says "overdue since" that date, and a malicious package (an OSV `MAL-` record) says "Malicious package: remove it" and ranks with exploited ones.
+
 In GitHub Actions, after `composer install`:
 
 ```yaml
