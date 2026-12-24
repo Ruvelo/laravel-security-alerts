@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts;
 
+use Carbon\CarbonImmutable;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Support\Facades\Cache;
 use Psr\Http\Client\ClientInterface;
@@ -11,6 +12,7 @@ use Psr\SimpleCache\CacheInterface;
 use Ruvelo\SecurityAdvisories\Cache\ResponseCache;
 use Ruvelo\SecurityAdvisories\Cache\Ttls;
 use Ruvelo\SecurityAdvisories\Http\JsonClient;
+use Ruvelo\SecurityAdvisories\IgnoreList;
 use Ruvelo\SecurityAdvisories\Packages\BunLockReader;
 use Ruvelo\SecurityAdvisories\Packages\ComposerLockReader;
 use Ruvelo\SecurityAdvisories\Packages\NpmLockfiles;
@@ -27,7 +29,7 @@ use Ruvelo\SecurityAlerts\Http\HttpFacadeClient;
 /**
  * Wires ruvelo/security-advisories to this app: the lockfiles from the
  * config, Laravel's Http facade for HTTP (or a PSR-18 client bound to
- * Psr\Http\Client\ClientInterface), the Laravel cache. Everything else,
+ * Psr\Http\Client\ClientInterface), the Laravel cache, the ignores. Everything else,
  * reading, asking, matching, is the core's. Changes nothing: see
  * SecurityAlerts::check() for remembering and notifying.
  */
@@ -37,7 +39,20 @@ class Scanner
 
     public function scan(bool $fresh = false): Report
     {
-        return $this->core()->scan($fresh);
+        return $this->core()->scan($fresh)->ignoring($this->ignores(), CarbonImmutable::now());
+    }
+
+    /**
+     * What to leave out of the findings, listed as ignored: composer.json's
+     * config.audit.ignore, as `composer audit` reads it, and the config's
+     * `ignore` list (with reasons and `until` dates).
+     */
+    public function ignores(): IgnoreList
+    {
+        $configured = config('security-alerts.ignore', []);
+
+        return IgnoreList::fromComposerJson(dirname($this->path('composer')).'/composer.json')
+            ->merge(IgnoreList::fromArray(is_array($configured) ? $configured : []));
     }
 
     private function core(): Core

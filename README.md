@@ -139,6 +139,7 @@ php artisan vendor:publish --tag=security-alerts-config
 | `npm.enabled` | `true` | Check the JavaScript lockfile when there is one |
 | `npm.lockfile` | `null` | The first of `npm-shrinkwrap.json`, `package-lock.json` and `bun.lock` in `base_path()`, as npm prefers the shrinkwrap. Or a path to one |
 | `npm.include_dev` | `true` | Laravel apps list axios, Alpine and friends as devDependencies because Vite bundles them, so they count |
+| `ignore` | `[]` | Advisories to live with: `['id' => 'CVE-...', 'reason' => '...', 'until' => 'YYYY-MM-DD']`. See [Ignoring an advisory](#ignoring-an-advisory) |
 | `source` | `valtry` | `valtry` or `public` (`SECURITY_ALERTS_SOURCE`) |
 | `valtry_url` | Valtry's Advisory API | |
 | `sources.packagist.url`, `sources.osv.url`, `sources.kev.url` | the public feeds | For mirrors |
@@ -149,6 +150,19 @@ php artisan vendor:publish --tag=security-alerts-config
 | `table` | `security_alerts` | |
 | `run_migrations` | `true` | Set to false after `vendor:publish --tag=security-alerts-migrations` to run your own copy |
 | `mcp.*` | off | See [MCP](#mcp-for-ai-agents) |
+
+## Ignoring an advisory
+
+Sometimes a finding doesn't apply (the vulnerable code is never reached) or the fix has to wait. Ignore it with a reason and, best, a date to look again:
+
+```php
+// config/security-alerts.php
+'ignore' => [
+    ['id' => 'CVE-2025-54068', 'reason' => 'Only behind the admin SSO', 'until' => '2027-03-31'],
+],
+```
+
+`id` is an advisory id, a CVE or a GHSA id. composer.json's `config.audit.ignore`, the list `composer audit` reads, counts too, in either form (a list of ids, or ids with reasons). An ignored finding is listed under **Ignored** by the command and under `ignored` in `--json`, never hidden; it isn't alerted, and its alert is closed without a "resolved" event. Once `until` has passed, it is a new finding again, with a note saying the ignore ended.
 
 ## Customising the look
 

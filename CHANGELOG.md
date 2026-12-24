@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Ignoring an advisory, with a reason and an expiry: composer.json's `config.audit.ignore` (a list of ids, or ids with reasons) and a new `ignore` config list of `['id' => ..., 'reason' => ..., 'until' => 'YYYY-MM-DD']`. Ignored findings are listed by the command and in `--json`, not hidden; once `until` has passed they alert again.
+
 - `npm-shrinkwrap.json` (preferred when both are there, as npm does) and `bun.lock` are read when `npm.lockfile` is null. A `yarn.lock`, `pnpm-lock.yaml` or `bun.lockb` without one of them adds a note saying npm packages weren't checked, instead of a clean-looking report.
 
 ### Changed

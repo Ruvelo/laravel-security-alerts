@@ -69,7 +69,8 @@ class CheckCommand extends Command
 
         if ($report->isClean()) {
             if ($report->packageCount() > 0) {
-                $this->components->info('No known vulnerabilities in '.$this->scope($report).', checked '.SecurityAlerts::sourceLabel($report, true).'.');
+                $this->components->info('No known vulnerabilities in '.$this->scope($report).', checked '.SecurityAlerts::sourceLabel($report, true)
+                    .($report->ignored !== [] ? ', apart from '.count($report->ignored).' ignored' : '').'.');
             }
         } else {
             $rows = [];
@@ -88,9 +89,34 @@ class CheckCommand extends Command
             $this->newLine();
         }
 
+        $this->ignored($report);
+
         foreach ($report->problems as $problem) {
             $this->components->warn($problem);
         }
+    }
+
+    /**
+     * Ignored findings are listed, never hidden: with the reason and the date
+     * the ignore ends.
+     */
+    private function ignored(Report $report): void
+    {
+        if ($report->ignored === []) {
+            return;
+        }
+
+        $this->line('  <options=bold>Ignored</> <fg=gray>('.count($report->ignored).')</>');
+        foreach ($report->ignored as $ignored) {
+            $finding = $ignored->finding;
+            $details = array_filter([
+                $finding->cve ?? $finding->advisoryId,
+                $ignored->ignore->reason,
+                $ignored->ignore->until !== null ? 'until '.$ignored->ignore->until->format('Y-m-d') : null,
+            ]);
+            $this->line('  '.$finding->package.' '.$finding->installed.' <fg=gray>'.implode(' · ', $details).'</>');
+        }
+        $this->newLine();
     }
 
     /**

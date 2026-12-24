@@ -79,6 +79,23 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Ignored advisories
+    |--------------------------------------------------------------------------
+    |
+    | Advisories you have decided to live with, by advisory id, CVE or GHSA
+    | id, with a reason and, best, a date to look again. They are listed as
+    | ignored, never hidden, and alert again once `until` has passed.
+    | composer.json's "config.audit.ignore" (as `composer audit` reads it)
+    | counts too.
+    |
+    |     ['id' => 'CVE-2026-1234', 'reason' => 'Admin only', 'until' => '2027-03-31'],
+    |
+    */
+
+    'ignore' => [],
+
+    /*
+    |--------------------------------------------------------------------------
     | Sources
     |--------------------------------------------------------------------------
     |

@@ -14,6 +14,8 @@ php artisan security-alerts:check --fresh              # skip the cached feeds
 </code-snippet>
 @endverbatim
 
+To accept a finding for now, add it to the config's `ignore` list (`['id' => 'CVE-...', 'reason' => '...', 'until' => 'YYYY-MM-DD']`) or composer.json's `config.audit.ignore`, with a reason; never delete its alert row. Ignored findings are still listed, and alert again after `until`.
+
 Exit codes: `0` fine, `1` a finding reached `--fail-on`, `2` a lockfile or feed couldn't be read, so the answer is incomplete. After updating a dependency, run `security-alerts:check` to confirm the finding is gone. Fix exploited findings first; `fixed_in` is the version to update to (`>2.10.1` means "the first release after 2.10.1").
 
 ### PHP API
@@ -85,4 +87,4 @@ SecurityAlert::factory()->pending()->create();   // not yet notified
 </code-snippet>
 @endverbatim
 
-Config (`config/security-alerts.php`, publish with `--tag=security-alerts-config`): `notify.*` (`mail`, `slack`, `via`, `min_severity`), `schedule.*`, `digest.*`, `composer.*` and `npm.*` (`lockfile`, `include_dev`), `source` (`valtry` or `public`; `SECURITY_ALERTS_SOURCE=public` never contacts Valtry), `valtry_url`, `sources.*.url`, `sources.kev.enabled`, `cache.*`, `http.*`, `table`, `run_migrations`, `mcp.*`.
+Config (`config/security-alerts.php`, publish with `--tag=security-alerts-config`): `notify.*` (`mail`, `slack`, `via`, `min_severity`), `schedule.*`, `digest.*`, `composer.*` and `npm.*` (`lockfile`, `include_dev`), `ignore`, `source` (`valtry` or `public`; `SECURITY_ALERTS_SOURCE=public` never contacts Valtry), `valtry_url`, `sources.*.url`, `sources.kev.enabled`, `cache.*`, `http.*`, `table`, `run_migrations`, `mcp.*`.
