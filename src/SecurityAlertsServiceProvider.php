@@ -69,8 +69,8 @@ class SecurityAlertsServiceProvider extends ServiceProvider
 
         if (config('security-alerts.schedule.enabled', true)) {
             $event = $schedule->command(CheckCommand::class, ['--notify'])
-                ->dailyAt(self::time(config('security-alerts.schedule.time'), '07:00'))
-                ->withoutOverlapping()
+                ->dailyAt(self::checkTime(config('security-alerts.schedule.time')))
+                ->withoutOverlapping(60)
                 ->onOneServer()
                 ->description('Check installed packages for known vulnerabilities');
 
@@ -92,6 +92,24 @@ class SecurityAlertsServiceProvider extends ServiceProvider
                 $event->timezone($timezone);
             }
         }
+    }
+
+    /**
+     * "HH:MM" is used as it is. An hour alone ("07"), or nothing, picks a
+     * minute in that hour (7 by default) from a stable hash of the app, so
+     * apps don't all ask the feeds at 07:00 exactly, and each keeps its time.
+     */
+    private static function checkTime(mixed $value): string
+    {
+        if (is_string($value) && preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $value) === 1) {
+            return $value;
+        }
+
+        $hour = (is_string($value) || is_int($value)) && preg_match('/^([01]?\d|2[0-3])$/', (string) $value) === 1 ? (int) $value : 7;
+        $key = config('app.key');
+        $seed = is_string($key) && $key !== '' ? $key : config('app.name').'|'.config('app.url');
+
+        return sprintf('%02d:%02d', $hour, crc32((string) $seed) % 60);
     }
 
     private static function time(mixed $value, string $default): string

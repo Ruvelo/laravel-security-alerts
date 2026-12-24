@@ -34,14 +34,17 @@ return [
     |--------------------------------------------------------------------------
     |
     | The check runs daily through Laravel's scheduler, which must already be
-    | running (`php artisan schedule:run` every minute). The weekly digest,
-    | off by default, lists everything still open, even when nothing changed.
+    | running (`php artisan schedule:run` every minute), at a minute between
+    | 07:00 and 07:59 picked from the app's key, so not every app asks the
+    | feeds at the same second; set an hour ("05") or an exact "05:30" to
+    | choose. The weekly digest, off by default, lists everything still
+    | open, even when nothing changed.
     |
     */
 
     'schedule' => [
         'enabled' => (bool) env('SECURITY_ALERTS_SCHEDULE', true),
-        'time' => env('SECURITY_ALERTS_TIME', '07:00'),
+        'time' => env('SECURITY_ALERTS_TIME'), // null: a minute past 07, fixed per app; "05": in that hour; "05:30": exactly
         'timezone' => null,
     ],
 

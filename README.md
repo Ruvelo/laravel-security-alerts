@@ -58,7 +58,7 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 - **What to update to**: the fixed version is worked out from the advisory's ranges with `composer/semver`, including ranges split by minor version. When an advisory only names the last affected release, it says so (`>2.10.1`).
 - **Quiet**: each finding is sent once, and once more if it becomes exploited. Fixed ones are closed when the package is updated. A failed feed never closes anything, and a `cache:clear` never re-sends.
 - **Mail, Slack and your own notifiables**, plus events (`VulnerabilityFound`, `VulnerabilityExploited`, `VulnerabilityResolved`) to hook anything else.
-- **Scheduled for you**: a daily check at 07:00, an optional weekly digest.
+- **Scheduled for you**: a daily check between 07:00 and 07:59 (a minute fixed per app, so apps don't all ask at once), an optional weekly digest.
 - **CI-ready command**: `--fail-on=exploited|critical|high|medium|any`, `--json`, exit code 2 when it couldn't check everything, 3 when it couldn't run.
 - **No keys**: signed answers from Valtry's Advisory API (package names only, never versions), or Packagist, OSV.dev and CISA directly, which is also the automatic fallback and the opt-out (`SECURITY_ALERTS_SOURCE=public`).
 - **Optional extras**: a [Laravel Pulse](https://pulse.laravel.com) card, a [spatie/laravel-health](https://github.com/spatie/laravel-health) check, an MCP tool for AI agents and [Laravel Boost](https://laravel.com/docs/boost) guidelines. None is required.
@@ -133,7 +133,7 @@ php artisan vendor:publish --tag=security-alerts-config
 | `notify.via` | `['mail']` | Channels for the notifiables you register with `SecurityAlerts::notifyUsing()` |
 | `notify.min_severity` | `null` (`SECURITY_ALERTS_MIN_SEVERITY`) | Skip new findings below `critical`, `high`, `medium` or `low`. Exploited ones are always sent |
 | `schedule.enabled` | `true` (`SECURITY_ALERTS_SCHEDULE`) | Schedule the daily check |
-| `schedule.time`, `schedule.timezone` | `07:00` (`SECURITY_ALERTS_TIME`), app timezone | When |
+| `schedule.time`, `schedule.timezone` | `null` (`SECURITY_ALERTS_TIME`), app timezone | When. Null picks a minute between 07:00 and 07:59 from a hash of the app's key; an hour alone (`05`) does the same in that hour; `05:30` is used exactly |
 | `incomplete.notify_after` | `3` | After this many scheduled checks in a row couldn't check everything, send one "couldn't check" notification (`CheckIncomplete`). Sent again only after a complete check. `0` turns it off |
 | `incomplete.fail_after_days` | `3` | The health check fails once no check has been complete for this many days |
 | `digest.enabled` | `false` (`SECURITY_ALERTS_DIGEST`) | A weekly email of everything still open, even when nothing changed |

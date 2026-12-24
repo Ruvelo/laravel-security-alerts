@@ -64,7 +64,7 @@ Events carry `$event->alert` (a `SecurityAlert`): `VulnerabilityFound` (new), `V
 
 ### Scheduling
 
-The package schedules `security-alerts:check --notify` daily at `07:00` itself (`SECURITY_ALERTS_TIME`, or `SECURITY_ALERTS_SCHEDULE=false` to turn it off). Don't add it to `routes/console.php` again. Laravel's scheduler must be running.
+The package schedules `security-alerts:check --notify` daily itself, at a minute between 07:00 and 07:59 fixed per app (`SECURITY_ALERTS_TIME=05` for another hour, `05:30` for an exact time, or `SECURITY_ALERTS_SCHEDULE=false` to turn it off). Don't add it to `routes/console.php` again. Laravel's scheduler must be running.
 
 ### Optional integrations
 
