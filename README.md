@@ -31,7 +31,9 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 
 ## A quick tour
 
-<img src="art/screenshot-report.png" alt="A report of 13 vulnerabilities in a Laravel app's packages, with an exploited Livewire flaw at the top, then critical, high, medium and low findings, each with the installed and fixed versions">
+<img src="art/screenshot-report.png" alt="The live demo: a report of 13 vulnerabilities in a Laravel app's packages, with an exploited Livewire flaw at the top, then critical, high, medium and low findings, each with the installed and fixed versions">
+
+*The [live demo](https://ruvelo.github.io/laravel-security-alerts/): Halyard, a made-up app, with recorded advisories. The package itself shows this in the terminal and the mail.*
 
 **Exploited now, patch today.** Advisories are matched against CISA's catalogue of [known exploited vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). A flaw that attackers are using goes to the top, whatever its score, with the day CISA listed it and the version that fixes it.
 
@@ -42,11 +44,11 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 <table>
   <tr>
     <td width="50%"><img src="art/screenshot-mail.png" alt="The alert email: the exploited Livewire flaw in a panel, then the other new advisories"></td>
-    <td width="50%"><img src="art/screenshot-mobile.png" alt="The report at phone width"></td>
+    <td width="50%"><img src="art/screenshot-mobile.png" alt="The live demo at phone width"></td>
   </tr>
   <tr>
     <td>One email for everything new, <strong>exploited first</strong>, through your own mailer. Never the same alert twice.</td>
-    <td>The demo is <strong>rendered by the package</strong> from real advisories, light, dark and at phone width.</td>
+    <td>The <strong>live demo</strong> page, at phone width: built from the package's report for a made-up app, with real recorded advisories. It is not a page the package adds to your app.</td>
   </tr>
 </table>
 
@@ -73,7 +75,7 @@ Watching many sites? [Valtry](https://valtry.co.uk/?utm_source=ruvelo&utm_medium
 
 ## Where it looks, and what it sends
 
-By default a check asks [Valtry's Advisory API](https://valtry.co.uk/docs/api/advisories), and uses the public feeds whenever Valtry can't answer. Both give the same findings; the scanning, matching and comparing are done by [`ruvelo/security-advisories`](https://github.com/Ruvelo/security-advisories), the core shared by Ruvelo's security packages.
+By default a check asks [Valtry's Advisory API](https://valtry.co.uk/docs/api/advisories), and uses the public feeds whenever Valtry can't answer. Both read the same advisory databases and are matched by the same code, so they normally agree; they can differ for a while when one has picked up a new or changed advisory before the other, and Valtry's answers carry the exploited verdict even with `sources.kev.enabled` off. The scanning, matching and comparing are done by [`ruvelo/security-advisories`](https://github.com/Ruvelo/security-advisories), the core shared by Ruvelo's security packages.
 
 | Source | For | What leaves your server |
 |---|---|---|
@@ -267,7 +269,7 @@ Event::listen(VulnerabilityExploited::class, fn ($event) => Incident::open("Patc
 
 ### Exceptions
 
-All extend `Ruvelo\SecurityAlerts\Exceptions\SecurityAlertsException`: `NotInstalled` (the migration hasn't run), `LockfileUnreadable`, `SourceUnavailable` (with `$source`) and `InvalidThreshold`. `scan()` and `check()` turn lockfile and feed failures into `$report->problems` rather than throwing.
+`NotInstalled` (the migration hasn't run) extends `Ruvelo\SecurityAlerts\Exceptions\SecurityAlertsException`. The others come from the core and extend `Ruvelo\SecurityAdvisories\Exceptions\SecurityAdvisoriesException`, not `SecurityAlertsException`: `PackagesUnreadable` (1.x's `LockfileUnreadable`, which still resolves to it), `SourceUnavailable` (with `$source`) and `InvalidThreshold`. Catch both base classes, or `Throwable`. `scan()` and `check()` turn lockfile and feed failures into `$report->problems` rather than throwing.
 
 ### Laravel Pulse
 

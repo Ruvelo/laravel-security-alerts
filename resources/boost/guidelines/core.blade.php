@@ -1,6 +1,6 @@
 ## ruvelo/laravel-security-alerts
 
-Watches the app's installed Composer and npm packages for published security advisories (Packagist, the source `composer audit` uses, and OSV.dev for `package-lock.json`), and marks the ones CISA lists as exploited in the wild. A daily scheduled check remembers what it has seen in the `security_alerts` table and alerts once per new finding, and once more if a known finding becomes exploited.
+Watches the app's installed Composer and npm packages for published security advisories (through Valtry's signed Advisory API by default, or Packagist, the source `composer audit` uses, and OSV.dev for the JavaScript lockfile), and marks the ones CISA lists as exploited in the wild. A daily scheduled check remembers what it has seen in the `security_alerts` table and alerts once per new finding, and once more if a known finding becomes exploited.
 
 ### Checking from the command line
 
@@ -40,7 +40,7 @@ SecurityAlerts::lastCheck();               // ['checked_at' => CarbonImmutable, 
 
 - A `Finding` (`Ruvelo\SecurityAdvisories\Finding`) has `package`, `installed`, `ecosystem` (`Ecosystem::Composer|Npm`), `advisoryId`, `title`, `severity` (`Severity::Critical|High|Medium|Low|NotRated`), `cve`, `link`, `fixedIn`, `isDev`, and `exploited` (a `KevEntry` with `dateAdded`, `dueDate`, `ransomware`, or null). `isExploited()`.
 - `Ruvelo\SecurityAlerts\Models\SecurityAlert` rows are written only by `SecurityAlerts::check()`. Never insert or update them yourself: that would break "alert once". Scopes: `open()`, `exploited()`, `worstFirst()`.
-- Exceptions extend `Ruvelo\SecurityAlerts\Exceptions\SecurityAlertsException`: `NotInstalled` (run the migration), `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`. `scan()` turns lockfile and feed failures into `$report->problems` instead of throwing.
+- Exceptions: `Ruvelo\SecurityAlerts\Exceptions\NotInstalled` (run the migration) extends `SecurityAlertsException`; `PackagesUnreadable`, `SourceUnavailable` and `InvalidThreshold` are the core's and extend `Ruvelo\SecurityAdvisories\Exceptions\SecurityAdvisoriesException` instead. `scan()` turns lockfile and feed failures into `$report->problems` instead of throwing.
 
 ### Notifications and events
 

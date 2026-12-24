@@ -49,13 +49,11 @@ composer check
 
 ```
 src/SecurityAlerts.php        The API: scan(), check(), open(), lastCheck(), notifyUsing()
-src/Scanner.php               Lockfiles in, Report out
-src/Lockfiles/                composer.lock and package-lock.json readers
-src/Scanner.php                wires ruvelo/security-advisories to the config, Guzzle and the cache
-src/Versions.php              Constraint matching and fixed versions
+src/Scanner.php               Wires ruvelo/security-advisories (lockfiles, sources, matching) to the config, the Http facade, the cache and the ignores
+src/Http/                     The PSR-18 client over Laravel's Http facade
 src/Recorder.php              The one place alerts are written, and where events fire
-src/Notifier.php              Who gets told, and marking alerts as sent
-src/Notifications/            The alert and the weekly digest (mail and Slack)
+src/Notifier.php              Who gets told, one delivery at a time, and marking alerts as sent
+src/Notifications/            The alert, the weekly digest and the "couldn't check" notice (mail and Slack)
 src/Console/                  security-alerts:check and security-alerts:digest
 src/Integrations/             Pulse card and Health check (optional)
 src/Mcp/                      The MCP server and tool (optional)
