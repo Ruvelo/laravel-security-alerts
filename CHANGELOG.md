@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-24
+
 ### Added
 
 - A failing check no longer looks like all clear. `SecurityAlerts::lastCheck()` also gives `problems`, `notes`, `unchecked`, `last_complete_at`, `incomplete_since` and `incomplete_runs`. The health check warns when the last check was incomplete and fails once none has been complete for `incomplete.fail_after_days` (3; `->failAfterDaysIncomplete()`). The weekly digest says when the last complete check was and what failed since, with the count line and notes. After `incomplete.notify_after` (3) incomplete scheduled checks in a row, one `CheckIncomplete` notification goes out, and again only after a complete check.
@@ -91,7 +93,8 @@ First release.
 - Exceptions extending `SecurityAlertsException`: `NotInstalled`, `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`.
 - Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`).
 
-[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v1.0.0...v2.0.0
 [1.0.0]: https://github.com/Ruvelo/laravel-security-alerts/releases/tag/v1.0.0
