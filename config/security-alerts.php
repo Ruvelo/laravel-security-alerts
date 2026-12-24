@@ -103,8 +103,10 @@ return [
     | serves the same Packagist, OSV and CISA KEV data. It is sent package names
     | only, never versions, and its answers are signature-checked. Whenever it
     | can't answer, the public feeds are used instead, automatically. Set
-    | SECURITY_ALERTS_SOURCE=public to never contact Valtry. Details in the
-    | README ("Data sources").
+    | SECURITY_ALERTS_SOURCE=public to never contact Valtry.
+    | RUVELO_ADVISORIES_SOURCE=public, shared by Ruvelo's packages, does the
+    | same and wins; it is read here, so it survives `config:cache`. Details
+    | in the README ("Where it looks, and what it sends").
     |
     | The public feeds are free and keyless. Packagist receives package names;
     | OSV receives the names and versions of your npm packages, as `npm audit`
@@ -114,7 +116,7 @@ return [
     |
     */
 
-    'source' => env('SECURITY_ALERTS_SOURCE', 'valtry'),
+    'source' => strtolower(trim((string) env('RUVELO_ADVISORIES_SOURCE'))) === 'public' ? 'public' : env('SECURITY_ALERTS_SOURCE', 'valtry'),
 
     'valtry_url' => 'https://valtry.co.uk/api/advisories/v1/query',
 

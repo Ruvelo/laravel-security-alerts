@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
 - Composer versions come from `vendor/composer/installed.json` when it is there: a package whose installed version differs from `composer.lock` is checked at the installed version, with a note.
 - HTTP goes through Laravel's `Http` facade by default (`Ruvelo\SecurityAlerts\Http\HttpFacadeClient`, a PSR-18 client), so `Http::fake()` and `Http::preventStrayRequests()` work in your app's tests, and the app's global HTTP options, a proxy for one, apply. A client bound to `Psr\Http\Client\ClientInterface` is still used instead.
 
+### Fixed
+
+- `RUVELO_ADVISORIES_SOURCE=public` in `.env` now survives `php artisan config:cache`: the config file reads it. Before, a cached config never saw it and Valtry was asked. A published config needs the new `source` line.
+
 ## [2.1.0] - 2026-12-17
 
 ### Changed
