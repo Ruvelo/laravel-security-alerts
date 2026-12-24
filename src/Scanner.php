@@ -48,7 +48,8 @@ class Scanner
             (int) config('security-alerts.cache.osv_details_ttl', 604800),
         ));
 
-        $readers = [new ComposerLockReader($this->path('composer'), (bool) config('security-alerts.composer.include_dev', false))];
+        $installed = Core::vendorDir(dirname($this->path('composer'))).'/composer/installed.json';
+        $readers = [new ComposerLockReader($this->path('composer'), $this->composerDev($installed), $installed)];
         $public = [new PackagistAdvisorySource($http, $cache, $this->url('packagist', PackagistAdvisorySource::URL))];
 
         // A missing package-lock.json is normal: not every app has one.
@@ -75,6 +76,27 @@ class Scanner
         $kev = config('security-alerts.sources.kev.enabled', true) ? new KevCatalogue($http, $cache, $this->url('kev', KevCatalogue::URL)) : null;
 
         return new Core($readers, $advisories, $kev);
+    }
+
+    /**
+     * Composer's dev packages: `composer.include_dev` true or false says so;
+     * null (the default) checks them when they are installed, as on a server
+     * that ran `composer install` without `--no-dev` (vendor/composer/installed.json
+     * tells). Without installed.json to tell, they are left out, as before.
+     */
+    private function composerDev(string $installed): ?bool
+    {
+        $configured = config('security-alerts.composer.include_dev');
+
+        if (is_bool($configured)) {
+            return $configured;
+        }
+
+        if (is_string($configured) && ($parsed = filter_var($configured, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE)) !== null) {
+            return $parsed;
+        }
+
+        return is_file($installed) ? null : false;
     }
 
     /**

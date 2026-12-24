@@ -53,6 +53,7 @@ That's all: the daily check schedules itself. Try `php artisan security-alerts:c
 ## Features
 
 - **Composer and npm**: exact versions from `composer.lock` and, if you have one, `package-lock.json` (lockfile versions 1 to 3). Missing files are fine.
+- **What actually runs**: with `vendor/composer/installed.json` present, installed versions win over the lockfile (a difference is shown as a note), and Composer's dev packages are checked when they are installed. On a server deployed without `--no-dev`, Ignition or a debug bar is a real risk.
 - **Exploited in the wild first**: CVEs in CISA's KEV catalogue are marked, with the date added and the due date, and ranked above everything else.
 - **What to update to**: the fixed version is worked out from the advisory's ranges with `composer/semver`, including ranges split by minor version. When an advisory only names the last affected release, it says so (`>2.10.1`).
 - **Quiet**: each finding is sent once, and once more if it becomes exploited. Fixed ones are closed when the package is updated. A failed feed never closes anything, and a `cache:clear` never re-sends.
@@ -134,7 +135,7 @@ php artisan vendor:publish --tag=security-alerts-config
 | `digest.enabled` | `false` (`SECURITY_ALERTS_DIGEST`) | A weekly email of everything still open, even when nothing changed |
 | `digest.day`, `digest.time` | `monday`, `08:00` | When |
 | `composer.lockfile` | `base_path('composer.lock')` | |
-| `composer.include_dev` | `false` | Dev packages aren't deployed, so they're left out |
+| `composer.include_dev` | `null` | Dev packages are checked when they are installed (`vendor/composer/installed.json` says so), as on a server deployed without `--no-dev`. `true` or `false` always checks or skips them |
 | `npm.enabled` | `true` | Check `package-lock.json` when there is one |
 | `npm.lockfile` | `base_path('package-lock.json')` | |
 | `npm.include_dev` | `true` | Laravel apps list axios, Alpine and friends as devDependencies because Vite bundles them, so they count |

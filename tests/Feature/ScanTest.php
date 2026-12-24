@@ -102,6 +102,37 @@ class ScanTest extends TestCase
         $this->assertSame('11.5.50', $phpunit[0]->fixedIn);
     }
 
+    public function test_installed_dev_packages_are_checked_by_default(): void
+    {
+        $this->project(devInstalled: true);
+        $this->fakeFeeds();
+
+        $report = SecurityAlerts::scan();
+
+        $this->assertSame(['composer' => 67 + $this->devCount(), 'npm' => 38], $report->packages);
+        $this->assertContains('phpunit/phpunit', array_map(fn (Finding $f) => $f->package, $report->findings));
+    }
+
+    public function test_dev_packages_that_are_not_installed_are_left_out(): void
+    {
+        $this->project(devInstalled: false);
+        $this->fakeFeeds();
+
+        $report = SecurityAlerts::scan();
+
+        $this->assertSame(67, $report->packageCount(Ecosystem::Composer));
+        $this->assertNotContains('phpunit/phpunit', array_map(fn (Finding $f) => $f->package, $report->findings));
+    }
+
+    public function test_include_dev_set_to_false_still_wins(): void
+    {
+        $this->project(devInstalled: true);
+        config()->set('security-alerts.composer.include_dev', false);
+        $this->fakeFeeds();
+
+        $this->assertSame(67, SecurityAlerts::scan()->packageCount(Ecosystem::Composer));
+    }
+
     public function test_the_apps_http_fakes_reach_the_feeds_without_a_binding(): void
     {
         $this->assertFalse($this->app->bound(ClientInterface::class));
@@ -325,5 +356,30 @@ class ScanTest extends TestCase
         Http::assertSent(fn (Request $request) => str_starts_with($request->url(), 'https://repo.example.com/'));
         Http::assertNotSent(fn (Request $request) => str_contains($request->url(), 'packagist.org'));
         $this->assertCount(4, $report->findings);
+    }
+
+    /**
+     * Copies the Halyard composer.lock to a project of its own, with a
+     * vendor/composer/installed.json saying whether dev packages are installed.
+     */
+    private function project(bool $devInstalled): void
+    {
+        $dir = sys_get_temp_dir().'/halyard-'.bin2hex(random_bytes(4));
+        mkdir($dir.'/vendor/composer', 0777, true);
+        $lock = self::fixture('composer.lock');
+        file_put_contents($dir.'/composer.lock', json_encode($lock));
+        $dev = array_map(fn (array $p): array => $p + ['dev' => true], $lock['packages-dev']);
+        file_put_contents($dir.'/vendor/composer/installed.json', json_encode([
+            'packages' => [...$lock['packages'], ...($devInstalled ? $dev : [])],
+            'dev' => $devInstalled,
+            'dev-package-names' => $devInstalled ? array_column($dev, 'name') : [],
+        ]));
+        config()->set('security-alerts.composer.lockfile', $dir.'/composer.lock');
+        $this->beforeApplicationDestroyed(fn () => exec('rm -rf '.escapeshellarg($dir)));
+    }
+
+    private function devCount(): int
+    {
+        return count(self::fixture('composer.lock')['packages-dev']);
     }
 }

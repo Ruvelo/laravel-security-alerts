@@ -56,16 +56,19 @@ return [
     | What gets checked
     |--------------------------------------------------------------------------
     |
-    | Exact versions come from the lockfiles. Composer's dev packages aren't
-    | deployed to production, so they're left out. npm's are kept: Laravel
-    | apps list front-end libraries (axios, Alpine...) as devDependencies
-    | because Vite bundles them into what visitors download.
+    | Exact versions come from the lockfiles, and Composer's from what is
+    | installed (vendor/composer/installed.json) when it differs. Composer's
+    | dev packages are checked when they are installed: many servers run
+    | `composer install` without --no-dev, and a dev tool reachable in
+    | production is a real risk. true or false always checks or skips them.
+    | npm's are kept: Laravel apps list front-end libraries (axios, Alpine...)
+    | as devDependencies because Vite bundles them into what visitors download.
     |
     */
 
     'composer' => [
         'lockfile' => null, // base_path('composer.lock')
-        'include_dev' => false,
+        'include_dev' => null, // null: when installed (vendor/composer/installed.json says)
     ],
 
     'npm' => [
