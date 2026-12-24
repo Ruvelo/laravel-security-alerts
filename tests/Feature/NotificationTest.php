@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts\Tests\Feature;
 
+use Carbon\CarbonImmutable;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\MockHandler;
@@ -33,8 +34,17 @@ class NotificationTest extends TestCase
     {
         parent::setUp();
 
+        // Before CISA's due date for the Livewire flaw (2026-04-03).
+        CarbonImmutable::setTestNow('2026-03-25 07:00');
         config()->set('security-alerts.notify.mail', ['maya@halyard.test', 'tom@halyard.test']);
         $this->fakeFeeds();
+    }
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+
+        parent::tearDown();
     }
 
     public function test_one_mail_for_everything_new_exploited_first(): void
@@ -277,6 +287,42 @@ class NotificationTest extends TestCase
         $this->assertMatchesRegularExpression('#</ul>\s*<p[^>]*>You\'ll hear about each of these once.#', $html);
         $this->assertLessThan(strpos($html, 'predis/predis'), strpos($html, 'livewire/livewire'), 'Exploited first');
         $this->assertStringNotContainsStringIgnoringCase('valtry', $html);
+    }
+
+    public function test_the_mail_says_when_cisas_due_date_has_passed(): void
+    {
+        SecurityAlerts::check(notify: false);
+        CarbonImmutable::setTestNow('2026-04-10 07:00');
+
+        $notification = new VulnerabilitiesFound(SecurityAlerts::open());
+        $text = html_entity_decode(strip_tags((string) $notification->toMail(new AnonymousNotifiable)->render()), ENT_QUOTES);
+
+        $this->assertStringContainsString('In CISA\'s catalogue since 20 March 2026; overdue since 3 April 2026, the date US agencies had to patch by.', $text);
+        $this->assertStringContainsString('In CISA KEV since 2026-03-20, overdue since 2026-04-03', $notification->toSlack(new AnonymousNotifiable)->toArray()['blocks'][2]['text']['text']);
+    }
+
+    public function test_the_mail_counts_what_the_check_could_not_vouch_for(): void
+    {
+        Notification::fake();
+        $this->lockfile('npm', ['lockfileVersion' => 3, 'packages' => [
+            '' => ['name' => 'halyard'],
+            'node_modules/form-data' => ['version' => '4.0.3'],
+            'node_modules/ui-kit' => ['version' => '1.0.0', 'resolved' => 'git+ssh://git@github.com/halyard/ui-kit.git#0f1e2d3'],
+        ]]);
+        config()->set('security-alerts.ignore', [['id' => 'CVE-2025-54068', 'until' => '2026-01-31']]);
+
+        SecurityAlerts::check();
+
+        Notification::assertSentOnDemand(VulnerabilitiesFound::class, function (VulnerabilitiesFound $notification) {
+            $this->assertSame(1, $notification->unchecked);
+            $this->assertCount(1, $notification->notes);
+            $this->assertSame('1 package couldn\'t be checked and 1 note. Run php artisan security-alerts:check for the details.', $notification->caveats());
+            $text = html_entity_decode(strip_tags((string) $notification->toMail(new AnonymousNotifiable)->render()), ENT_QUOTES);
+            $this->assertStringContainsString('1 package couldn\'t be checked and 1 note.', $text);
+            $this->assertStringContainsString('was ignored until 2026-01-31: it is reported again.', $text);
+
+            return true;
+        });
     }
 
     public function test_advisory_text_cannot_inject_markup_into_the_mail(): void

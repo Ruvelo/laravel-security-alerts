@@ -20,10 +20,42 @@ use Ruvelo\SecurityAlerts\Models\SecurityAlert;
  */
 abstract class AlertsNotification extends Notification
 {
+    /** How many notes a mail lists before "and N more". */
+    public const NOTES_LISTED = 10;
+
+    /** @var list<string> */
+    public readonly array $notes;
+
     /**
      * @param  Collection<int, SecurityAlert>  $alerts  Worst first
+     * @param  list<string>  $notes  What the check couldn't vouch for, in words
+     * @param  int  $unchecked  Packages no source could check
      */
-    public function __construct(public readonly Collection $alerts) {}
+    public function __construct(public readonly Collection $alerts, array $notes = [], public readonly int $unchecked = 0)
+    {
+        $this->notes = array_values($notes);
+    }
+
+    /**
+     * "2 packages couldn't be checked and 1 note", or null when there is neither.
+     */
+    public function caveats(): ?string
+    {
+        $parts = array_filter([
+            $this->unchecked > 0 ? Str::plural('package', $this->unchecked, true).' couldn\'t be checked' : null,
+            $this->notes !== [] ? Str::plural('note', count($this->notes), true) : null,
+        ]);
+
+        return $parts === [] ? null : implode(' and ', $parts).'. Run php artisan security-alerts:check for the details.';
+    }
+
+    /**
+     * Whether CISA's due date for patching an exploited alert has passed.
+     */
+    public static function overdue(SecurityAlert $alert): bool
+    {
+        return $alert->kev_due_date !== null && $alert->kev_due_date->lt(now()->startOfDay());
+    }
 
     abstract public function subject(): string;
 
@@ -71,6 +103,10 @@ abstract class AlertsNotification extends Notification
                 'exploited' => $this->exploited(),
                 'others' => $this->others(),
                 'footer' => $this->footer(),
+                'caveats' => $this->caveats(),
+                'notes' => array_slice($this->notes, 0, self::NOTES_LISTED),
+                'moreNotes' => max(0, count($this->notes) - self::NOTES_LISTED),
+                'overdue' => self::overdue(...),
                 'md' => self::markdown(...),
             ]);
     }
@@ -89,6 +125,10 @@ abstract class AlertsNotification extends Notification
 
         if ($this->alerts->count() > 40) {
             $message->contextBlock(fn (ContextBlock $block) => $block->text('And '.($this->alerts->count() - 40).' more. Run php artisan security-alerts:check for the full list.'));
+        }
+
+        if (($caveats = $this->caveats()) !== null) {
+            $message->contextBlock(fn (ContextBlock $block) => $block->text($caveats));
         }
 
         return $message->contextBlock(fn (ContextBlock $block) => $block->text($this->footer()));
@@ -110,7 +150,11 @@ abstract class AlertsNotification extends Notification
         $details = array_filter([
             $alert->cve !== null ? self::slack($alert->cve) : null,
             $alert->fixed_in !== null ? 'Fixed in '.self::slack($alert->fixed_in) : 'No fixed version listed',
-            $alert->isExploited() ? 'In CISA KEV since '.$alert->exploited_at?->toDateString().($alert->kev_due_date !== null ? ', patch by '.$alert->kev_due_date->toDateString() : '') : null,
+            $alert->isExploited() ? 'In CISA KEV since '.$alert->exploited_at?->toDateString().match (true) {
+                $alert->kev_due_date === null => '',
+                self::overdue($alert) => ', overdue since '.$alert->kev_due_date->toDateString(),
+                default => ', patch by '.$alert->kev_due_date->toDateString(),
+            } : null,
         ]);
 
         return $line."\n".implode(' · ', $details);

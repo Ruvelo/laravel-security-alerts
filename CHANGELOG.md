@@ -9,7 +9,8 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - `security-alerts:check` lists packages not checked and notes under the table (they were only in `--json`), with "…and N more" past ten.
-- KEV findings past CISA's due date say "overdue since <date>" in the command, instead of "patch by".
+- KEV findings past CISA's due date say "overdue since <date>" in the command, the mail and Slack, instead of "patch by".
+- The alert mail and Slack message end with a count line when the check couldn't vouch for everything ("2 packages couldn't be checked and 1 note"), and the mail lists the notes.
 - Malicious packages (OSV `MAL-` records) show as **Malicious**, "remove it", ranked with exploited ones, and are counted in the summary.
 
 - Ignoring an advisory, with a reason and an expiry: composer.json's `config.audit.ignore` (a list of ids, or ids with reasons) and a new `ignore` config list of `['id' => ..., 'reason' => ..., 'until' => 'YYYY-MM-DD']`. Ignored findings are listed by the command and in `--json`, not hidden; once `until` has passed they alert again.

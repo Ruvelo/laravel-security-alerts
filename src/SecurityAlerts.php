@@ -44,7 +44,7 @@ final class SecurityAlerts
     {
         $report = self::scan($fresh);
         $changes = app(Recorder::class)->record($report);
-        $notified = $notify ? app(Notifier::class)->sendPending() : 0;
+        $notified = $notify ? app(Notifier::class)->sendPending($report) : 0;
 
         self::rememberLastCheck($report);
 

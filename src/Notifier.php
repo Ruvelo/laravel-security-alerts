@@ -13,6 +13,8 @@ use Illuminate\Notifications\Slack\SlackMessage;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Notification as NotificationFacade;
+use Ruvelo\SecurityAdvisories\Note;
+use Ruvelo\SecurityAdvisories\Report;
 use Ruvelo\SecurityAlerts\Models\SecurityAlert;
 use Ruvelo\SecurityAlerts\Notifications\VulnerabilitiesFound;
 use Ruvelo\SecurityAlerts\Notifications\WeeklyDigest;
@@ -46,7 +48,7 @@ class Notifier
      * sent, and only the failed one is tried again with the next check. If
      * every delivery fails, or no one is configured, they stay pending.
      */
-    public function sendPending(): int
+    public function sendPending(?Report $report = null): int
     {
         $alerts = SecurityAlert::query()->open()
             ->where(fn ($query) => $query->whereNull('notified_at')
@@ -80,7 +82,7 @@ class Notifier
                 continue;
             }
 
-            if ($this->deliver($notifiable, $channel, new VulnerabilitiesFound($batch))) {
+            if ($this->deliver($notifiable, $channel, new VulnerabilitiesFound($batch, ...self::caveatsOf($report)))) {
                 $delivered = true;
             } else {
                 $failed[$route] = $batch;
@@ -162,6 +164,19 @@ class Notifier
         }
 
         return $deliveries;
+    }
+
+    /**
+     * The notes and the number of unchecked packages, for the mail.
+     *
+     * @return array{notes: list<string>, unchecked: int}
+     */
+    private static function caveatsOf(?Report $report): array
+    {
+        return [
+            'notes' => $report === null ? [] : array_map(fn (Note $note): string => $note->message, $report->notes),
+            'unchecked' => $report === null ? 0 : count($report->unchecked),
+        ];
     }
 
     private function deliver(object $notifiable, string $channel, Notification $notification): bool
