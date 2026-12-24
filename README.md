@@ -116,7 +116,7 @@ In GitHub Actions, after `composer install`:
 
 What it has seen lives in one small table, `security_alerts` (the migration loads automatically). A table rather than the cache, because deploys often run `cache:clear`, and a cleared cache would send every old alert again. It also gives each finding a history: when it was first seen, when it was sent, when it became exploited, when it was fixed.
 
-A finding is one advisory on one package. It's **new** the first time a check sees it, or if it comes back after being fixed. It's **exploited** the first time the check sees its CVE in CISA's catalogue. It's **resolved** when a complete check of its ecosystem no longer finds it. Alerts that couldn't be sent (no one configured yet, mail down) wait for the next check.
+A finding is one advisory on one package. It's **new** the first time a check sees it, or if it comes back after being fixed. It's **exploited** the first time the check sees its CVE in CISA's catalogue. It's **resolved** when a complete check of its ecosystem no longer finds it. Alerts that couldn't be sent (no one configured yet, mail down) wait for the next check. Each recipient and channel is sent to on its own: if Slack's webhook is broken, the mail still goes out and isn't sent again the next day; only Slack is tried again, with what it missed. Failed sends are reported to your exception handler, and never stop the check.
 
 ## Configuration
 

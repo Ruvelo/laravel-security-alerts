@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Ruvelo\SecurityAlerts\Tests\Feature;
 
 use GuzzleHttp\Client;
+use GuzzleHttp\Exception\ServerException;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use RuntimeException;
@@ -132,16 +136,46 @@ class NotificationTest extends TestCase
 
     public function test_a_failed_send_is_tried_again_with_the_next_check(): void
     {
-        Notification::shouldReceive('send')->once()->andThrow(new RuntimeException('SMTP is down'));
+        Exceptions::fake();
+        Notification::shouldReceive('sendNow')->once()->andThrow(new RuntimeException('SMTP is down'));
 
-        try {
-            SecurityAlerts::check();
-            $this->fail('No exception');
-        } catch (RuntimeException $e) {
-            $this->assertSame('SMTP is down', $e->getMessage());
-        }
+        $this->assertSame(0, SecurityAlerts::check()->notified, 'reported, not thrown: the check itself went fine');
 
+        Exceptions::assertReported(fn (RuntimeException $e) => $e->getMessage() === 'SMTP is down');
         $this->assertSame(13, SecurityAlert::query()->whereNull('notified_at')->count());
+    }
+
+    public function test_a_broken_slack_webhook_does_not_hold_back_the_mail_or_repeat_it(): void
+    {
+        Exceptions::fake();
+        config()->set('mail.default', 'array');
+        config()->set('security-alerts.notify.slack', 'https://hooks.slack.com/services/T000/B000/XXXX');
+        $slack = [];
+        $stack = HandlerStack::create(new MockHandler([new Response(500), new Response(500), new Response(200, [], 'ok')]));
+        $stack->push(Middleware::history($slack));
+        $this->app->instance(Client::class, new Client(['handler' => $stack]));
+        $mails = 0;
+        Event::listen(MessageSent::class, function () use (&$mails): void {
+            $mails++;
+        });
+
+        $this->assertSame(13, SecurityAlerts::check()->notified, 'the mail went out');
+        $this->assertSame(1, $mails);
+        $this->assertCount(1, $slack);
+        $this->assertSame(0, SecurityAlert::query()->whereNull('notified_at')->count());
+        Exceptions::assertReported(ServerException::class);
+
+        // Next day: Slack is tried again with what it missed; the mail is not sent again.
+        SecurityAlerts::check(fresh: true);
+        $this->assertSame(1, $mails);
+        $this->assertCount(2, $slack);
+        $this->assertCount(2 + 13 + 1, json_decode((string) $slack[1]['request']->getBody(), true)['blocks'], 'the 13 it missed');
+
+        // Slack is back: it gets them once, then nothing more.
+        SecurityAlerts::check(fresh: true);
+        SecurityAlerts::check(fresh: true);
+        $this->assertCount(3, $slack);
+        $this->assertSame(1, $mails);
     }
 
     public function test_the_app_can_add_its_own_notifiables(): void
@@ -174,8 +208,10 @@ class NotificationTest extends TestCase
         SecurityAlerts::check();
 
         Notification::assertSentOnDemand(VulnerabilitiesFound::class, function (VulnerabilitiesFound $notification, array $channels, AnonymousNotifiable $notifiable) {
-            $this->assertSame(['mail', 'slack'], $channels);
-            $this->assertSame('https://hooks.slack.com/services/T000/B000/XXXX', $notifiable->routes['slack']);
+            if ($channels !== ['slack']) {
+                return false;
+            }
+            $this->assertSame(['slack' => 'https://hooks.slack.com/services/T000/B000/XXXX'], $notifiable->routes, 'each channel is sent on its own');
 
             $payload = $notification->toSlack($notifiable)->toArray();
             $this->assertSame('Halyard: exploited vulnerability in livewire/livewire, patch today', $payload['text']);

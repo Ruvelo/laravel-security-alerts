@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Notifications are sent per recipient and channel, each on its own: a broken Slack webhook no longer stops the mail, or makes it repeat every day. Only the failed delivery is tried again with the next check (what it still owes is kept in the cache). A failed send is reported, not thrown, so the check still records its result.
+
 - `security-alerts:check` exits with `3`, not `1`, when it couldn't run (an unknown `--fail-on`, the migration not run for `--notify`, an internal error), so CI no longer reads an error as "vulnerable". With `--json` an error prints `{"error": "..."}`. `0`, `1` and `2` keep their meaning.
 
 - `RUVELO_ADVISORIES_SOURCE=public` in `.env` now survives `php artisan config:cache`: the config file reads it. Before, a cached config never saw it and Valtry was asked. A published config needs the new `source` line.
