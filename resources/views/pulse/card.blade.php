@@ -1,7 +1,7 @@
 <x-pulse::card :cols="$cols" :rows="$rows" :class="$class">
     <x-pulse::card-header
-        name="Security alerts"
-        details="{{ $lastCheck ? 'checked '.$lastCheck['checked_at']->diffForHumans() : 'not checked yet' }}"
+        :name="__('security-alerts::alerts.pulse.title')"
+        details="{{ $lastCheck ? __('security-alerts::alerts.pulse.checked', ['when' => $lastCheck['checked_at']->diffForHumans()]) : __('security-alerts::alerts.pulse.not_checked') }}"
     >
         <x-slot:icon>
             <x-pulse::icons.information-circle />
@@ -20,9 +20,9 @@
                 </colgroup>
                 <x-pulse::thead>
                     <tr>
-                        <x-pulse::th>Package and advisory</x-pulse::th>
-                        <x-pulse::th class="text-right">Fixed in</x-pulse::th>
-                        <x-pulse::th class="text-right">Severity</x-pulse::th>
+                        <x-pulse::th>{{ __('security-alerts::alerts.pulse.package') }}</x-pulse::th>
+                        <x-pulse::th class="text-right">{{ __('security-alerts::alerts.pulse.fixed_in') }}</x-pulse::th>
+                        <x-pulse::th class="text-right">{{ __('security-alerts::alerts.pulse.severity') }}</x-pulse::th>
                     </tr>
                 </x-pulse::thead>
                 <tbody>
@@ -41,7 +41,7 @@
                                 {{ $alert->fixed_in ?? '–' }}
                             </x-pulse::td>
                             <x-pulse::td numeric class="font-bold {{ $alert->isExploited() ? 'security-alerts-exploited' : 'text-gray-700 dark:text-gray-300' }}">
-                                <span title="{{ $alert->isExploited() ? 'In CISA KEV since '.$alert->exploited_at?->toDateString() : '' }}">{{ $alert->isExploited() ? 'Exploited' : $alert->severity->label() }}</span>
+                                <span title="{{ $alert->isExploited() ? __('security-alerts::alerts.pulse.kev_since', ['date' => $alert->exploited_at?->toDateString()]) : '' }}">{{ $alert->isExploited() ? __('security-alerts::alerts.pulse.exploited') : $alert->severity->label() }}</span>
                             </x-pulse::td>
                         </tr>
                     @endforeach

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Ruvelo\SecurityAlerts\Tests\Feature\Integrations;
 
+use Illuminate\Auth\GenericUser;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Testing\Fluent\AssertableJson;
 use Laravel\Mcp\Server\McpServiceProvider;
 use Laravel\Mcp\Server\Registrar;
@@ -79,5 +81,29 @@ class McpTest extends TestCase
             ->assertStructuredContent(fn (AssertableJson $json) => $json->where('count', 2)->etc());
         SecurityAlertsServer::tool(ListSecurityAlerts::class, ['min_severity' => 'severe'])
             ->assertHasErrors(['The selected min severity is invalid.']);
+    }
+
+    /** @return array<string, mixed> */
+    private function listTools(): array
+    {
+        return ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list', 'params' => []];
+    }
+
+    public function test_without_the_gate_whoever_the_middleware_lets_in(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 1, 'name' => 'Ana']));
+
+        $this->postJson('/mcp/security-alerts', $this->listTools())->assertOk()->assertSee('list_security_alerts');
+    }
+
+    public function test_the_gate_decides_when_the_app_defines_it(): void
+    {
+        Gate::define('view-security-alerts', fn ($user): bool => $user->id === 1);
+
+        $this->actingAs(new GenericUser(['id' => 2, 'name' => 'Bo']));
+        $this->postJson('/mcp/security-alerts', $this->listTools())->assertForbidden();
+
+        $this->actingAs(new GenericUser(['id' => 1, 'name' => 'Ana']));
+        $this->postJson('/mcp/security-alerts', $this->listTools())->assertOk()->assertSee('list_security_alerts');
     }
 }
