@@ -33,7 +33,7 @@ class CheckIncomplete extends Notification
 
     public function subject(): string
     {
-        return $this->appName().': security check incomplete '.$this->lastCheck['incomplete_runs'].' times in a row';
+        return AlertsNotification::t('incomplete.subject', ['app' => $this->appName(), 'count' => $this->lastCheck['incomplete_runs']]);
     }
 
     public function since(): string
@@ -41,42 +41,42 @@ class CheckIncomplete extends Notification
         $last = $this->lastCheck['last_complete_at'];
 
         return $last !== null
-            ? 'The last complete check was on '.$last->format('j F Y').'.'
-            : 'No check has been complete since this package was installed, or since the cache was cleared.';
+            ? AlertsNotification::t('incomplete.since', ['date' => $last->translatedFormat('j F Y')])
+            : AlertsNotification::t('incomplete.never');
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         $mail = (new MailMessage)
             ->subject($this->subject())
-            ->greeting('Vulnerabilities may be going unnoticed')
-            ->line('The daily security check of '.$this->appName().'\'s packages couldn\'t check everything '.$this->lastCheck['incomplete_runs'].' times in a row, so new vulnerabilities may be missed. '.$this->since());
+            ->greeting(AlertsNotification::t('incomplete.greeting'))
+            ->line(AlertsNotification::t('incomplete.line', ['app' => $this->appName(), 'count' => $this->lastCheck['incomplete_runs'], 'since' => $this->since()]));
 
         foreach ($this->lastCheck['problems'] as $problem) {
             $mail->line('- '.AlertsNotification::markdown($problem));
         }
 
-        return $mail->line('Run php artisan security-alerts:check to see what fails. You\'ll hear about this once, until a check is complete again.');
+        return $mail->line(AlertsNotification::t('incomplete.run'));
     }
 
     public function toSlack(object $notifiable): SlackMessage
     {
         $message = (new SlackMessage)
             ->text($this->subject())
-            ->headerBlock('Security check incomplete')
-            ->sectionBlock(fn (SectionBlock $block) => $block->text(AlertsNotification::slack('Couldn\'t check everything '.$this->lastCheck['incomplete_runs'].' times in a row. '.$this->since())));
+            ->headerBlock(AlertsNotification::t('incomplete.header'))
+            ->sectionBlock(fn (SectionBlock $block) => $block->text(AlertsNotification::slack(AlertsNotification::t('incomplete.slack', ['count' => $this->lastCheck['incomplete_runs'], 'since' => $this->since()]))));
 
         foreach (array_slice($this->lastCheck['problems'], 0, 10) as $problem) {
             $message->sectionBlock(fn (SectionBlock $block) => $block->text(AlertsNotification::slack($problem)));
         }
 
-        return $message->contextBlock(fn (ContextBlock $block) => $block->text('Run php artisan security-alerts:check to see what fails.'));
+        return $message->contextBlock(fn (ContextBlock $block) => $block->text(AlertsNotification::t('incomplete.slack_run')));
     }
 
     private function appName(): string
     {
         $name = config('app.name');
 
-        return is_string($name) && $name !== '' ? $name : 'your app';
+        return is_string($name) && $name !== '' ? $name : AlertsNotification::t('your_app');
     }
 }

@@ -50,13 +50,14 @@ composer check
 ```
 src/SecurityAlerts.php        The API: scan(), check(), open(), lastCheck(), notifyUsing()
 src/Scanner.php               Wires ruvelo/security-advisories (lockfiles, sources, matching) to the config, the Http facade, the cache and the ignores
-src/Http/                     The PSR-18 client over Laravel's Http facade
+src/Http/                     The PSR-18 client over Laravel's Http facade, and the MCP endpoint's gate
 src/Recorder.php              The one place alerts are written, and where events fire
 src/Notifier.php              Who gets told, one delivery at a time, and marking alerts as sent
 src/Notifications/            The alert, the weekly digest and the "couldn't check" notice (mail and Slack)
 src/Console/                  security-alerts:check and security-alerts:digest
 src/Integrations/             Pulse card and Health check (optional)
 src/Mcp/                      The MCP server and tool (optional)
+lang/en/alerts.php            Every string of the notifications and the Pulse card
 resources/boost/guidelines/   Laravel Boost guidelines for coding agents; keep them in step with the API
 demo/                         The demo page (deployed to GitHub Pages), its build script and screenshots
 ```

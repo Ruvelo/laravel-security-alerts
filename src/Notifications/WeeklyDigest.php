@@ -31,40 +31,48 @@ class WeeklyDigest extends AlertsNotification
         $last = $this->lastCheck;
 
         if ($last === null) {
-            return 'No check has run yet, or the cache was cleared: these alerts may be out of date.';
+            return self::t('digest.no_check');
         }
 
         if ($last['complete']) {
-            return 'As of the last check, on '.$last['checked_at']->format('j F Y').'.';
+            return self::t('digest.as_of', ['date' => $last['checked_at']->translatedFormat('j F Y')]);
         }
 
-        return ($last['last_complete_at'] !== null ? 'The last complete check was on '.$last['last_complete_at']->format('j F Y') : 'No check has been complete yet')
-            .'; the latest, on '.$last['checked_at']->format('j F Y').', couldn\'t check everything: '.implode(' ', $last['problems']);
+        return self::t('digest.latest_incomplete', [
+            'last' => $last['last_complete_at'] !== null
+                ? self::t('digest.last_complete', ['date' => $last['last_complete_at']->translatedFormat('j F Y')])
+                : self::t('digest.never_complete'),
+            'date' => $last['checked_at']->translatedFormat('j F Y'),
+            'problems' => implode(' ', $last['problems']),
+        ]);
     }
 
     public function subject(): string
     {
-        return $this->appName().': '.($this->alerts->isEmpty()
-            ? 'no known vulnerabilities this week'
-            : $this->alerts->count().' open '.($this->alerts->count() === 1 ? 'vulnerability' : 'vulnerabilities').' this week');
+        return $this->alerts->isEmpty()
+            ? self::t('digest.subject_none', ['app' => $this->appName()])
+            : self::t('digest.subject', ['app' => $this->appName()], $this->alerts->count());
     }
 
     protected function heading(): string
     {
         return $this->alerts->isEmpty()
-            ? 'No known vulnerabilities'
-            : self::plural($this->alerts->count(), 'One open vulnerability', 'open vulnerabilities');
+            ? self::t('digest.heading_none')
+            : self::t('digest.heading', count: $this->alerts->count());
     }
 
     protected function intro(): string
     {
         if ($this->alerts->isEmpty()) {
-            return 'The last check found no published advisory for the packages '.$this->appName().' has installed. '.$this->checkLine();
+            return self::t('digest.intro_none', ['app' => $this->appName(), 'check' => $this->checkLine()]);
         }
 
         $exploited = $this->exploited()->count();
 
-        return 'Still installed in '.$this->appName().' as of the last check'
-            .($exploited > 0 ? ', '.self::plural($exploited, 'one of them', 'of them').' exploited in the wild' : '').'. '.$this->checkLine();
+        return self::t('digest.intro', [
+            'app' => $this->appName(),
+            'exploited' => $exploited > 0 ? self::t('digest.exploited', count: $exploited) : '',
+            'check' => $this->checkLine(),
+        ]);
     }
 }

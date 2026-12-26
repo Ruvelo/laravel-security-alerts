@@ -28,6 +28,7 @@ class SecurityAlertsServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'security-alerts');
+        $this->loadTranslationsFrom(__DIR__.'/../lang', 'security-alerts');
 
         if (config('security-alerts.run_migrations', true)) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
@@ -43,6 +44,10 @@ class SecurityAlertsServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../resources/views' => resource_path('views/vendor/security-alerts'),
             ], 'security-alerts-views');
+
+            $this->publishes([
+                __DIR__.'/../lang' => $this->app->langPath('vendor/security-alerts'),
+            ], 'security-alerts-lang');
 
             $this->publishesMigrations([
                 __DIR__.'/../database/migrations' => database_path('migrations'),

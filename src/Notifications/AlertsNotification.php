@@ -41,12 +41,16 @@ abstract class AlertsNotification extends Notification
      */
     public function caveats(): ?string
     {
-        $parts = array_filter([
-            $this->unchecked > 0 ? Str::plural('package', $this->unchecked, true).' couldn\'t be checked' : null,
-            $this->notes !== [] ? Str::plural('note', count($this->notes), true) : null,
-        ]);
+        $parts = array_values(array_filter([
+            $this->unchecked > 0 ? self::t('unchecked', count: $this->unchecked) : null,
+            $this->notes !== [] ? self::t('notes', count: count($this->notes)) : null,
+        ]));
 
-        return $parts === [] ? null : implode(' and ', $parts).'. Run php artisan security-alerts:check for the details.';
+        if ($parts === []) {
+            return null;
+        }
+
+        return self::t('caveats', ['what' => count($parts) === 2 ? self::t('and', ['first' => $parts[0], 'second' => $parts[1]]) : $parts[0]]);
     }
 
     /**
@@ -135,7 +139,7 @@ abstract class AlertsNotification extends Notification
         }
 
         if ($this->alerts->count() > 40) {
-            $message->contextBlock(fn (ContextBlock $block) => $block->text('And '.($this->alerts->count() - 40).' more. Run php artisan security-alerts:check for the full list.'));
+            $message->contextBlock(fn (ContextBlock $block) => $block->text(self::t('slack.more', ['count' => $this->alerts->count() - 40])));
         }
 
         if (($caveats = $this->caveats()) !== null) {
@@ -147,7 +151,7 @@ abstract class AlertsNotification extends Notification
 
     protected function footer(): string
     {
-        return 'Run php artisan security-alerts:check to see every open alert.';
+        return self::t('footer');
     }
 
     protected function slackLine(SecurityAlert $alert): string
@@ -155,17 +159,17 @@ abstract class AlertsNotification extends Notification
         $title = self::slack($alert->title);
         $title = $alert->link !== null ? '<'.self::slack($alert->link).'|'.$title.'>' : $title;
 
-        $line = ($alert->isExploited() ? ':rotating_light: *Exploited in the wild* · ' : '')
+        $line = ($alert->isExploited() ? ':rotating_light: *'.self::slack(self::t('slack.exploited')).'* · ' : '')
             .'*'.self::slack($alert->package).'* '.self::slack($alert->version).' · '.$alert->severity->label()."\n".$title;
 
         $details = array_filter([
             $alert->cve !== null ? self::slack($alert->cve) : null,
-            $alert->fixed_in !== null ? 'Fixed in '.self::slack($alert->fixed_in) : 'No fixed version listed',
-            $alert->isExploited() ? 'In CISA KEV since '.$alert->exploited_at?->toDateString().match (true) {
+            $alert->fixed_in !== null ? self::slack(self::t('slack.fixed_in', ['version' => $alert->fixed_in])) : self::slack(self::t('slack.no_fix')),
+            $alert->isExploited() ? self::slack(self::t('slack.kev_since', ['date' => (string) $alert->exploited_at?->toDateString()]).match (true) {
                 $alert->kev_due_date === null => '',
-                self::overdue($alert) => ', overdue since '.$alert->kev_due_date->toDateString(),
-                default => ', patch by '.$alert->kev_due_date->toDateString(),
-            } : null,
+                self::overdue($alert) => self::t('slack.kev_overdue', ['date' => $alert->kev_due_date->toDateString()]),
+                default => self::t('slack.kev_due', ['date' => $alert->kev_due_date->toDateString()]),
+            }) : null,
         ]);
 
         return $line."\n".implode(' · ', $details);
@@ -175,12 +179,20 @@ abstract class AlertsNotification extends Notification
     {
         $name = config('app.name');
 
-        return is_string($name) && $name !== '' ? $name : 'your app';
+        return is_string($name) && $name !== '' ? $name : self::t('your_app');
     }
 
-    protected static function plural(int $count, string $one, string $many): string
+    /**
+     * A line of the package's translations (security-alerts::alerts), in
+     * the app's or the notifiable's language. With $count, its plural form.
+     *
+     * @param  array<string, mixed>  $replace
+     */
+    public static function t(string $key, array $replace = [], ?int $count = null): string
     {
-        return $count === 1 ? $one : $count.' '.$many;
+        $key = 'security-alerts::alerts.'.$key;
+
+        return (string) ($count === null ? __($key, $replace) : trans_choice($key, $count, $replace));
     }
 
     /**

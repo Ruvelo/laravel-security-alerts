@@ -48,6 +48,7 @@ abstract class TestCase extends Orchestra
         $app['config']->set('app.key', 'base64:'.base64_encode(str_repeat('s', 32)));
         $app['config']->set('app.name', 'Halyard');
         $app['config']->set('database.default', 'testing');
+        $app['config']->set('database.connections.testing', self::database());
         $app['config']->set('cache.default', 'array');
         // The Halyard fixtures are the public feeds' answers; the Valtry path has its own tests.
         $app['config']->set('security-alerts.source', 'public');
@@ -55,6 +56,35 @@ abstract class TestCase extends Orchestra
         $app['config']->set('security-alerts.npm.lockfile', self::FIXTURES.'/package-lock.json');
         $app['config']->set('security-alerts.notify.mail', []);
         $app['config']->set('security-alerts.notify.slack', null);
+    }
+
+    /**
+     * SQLite in memory, or the MySQL, MariaDB or PostgreSQL that
+     * DB_CONNECTION names (CI runs the suite on each).
+     *
+     * @return array<string, mixed>
+     */
+    private static function database(): array
+    {
+        $driver = getenv('DB_CONNECTION') ?: 'sqlite';
+        $driver = $driver === 'testing' ? 'sqlite' : $driver;
+
+        if ($driver === 'sqlite') {
+            return ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '', 'foreign_key_constraints' => true];
+        }
+
+        return [
+            'driver' => $driver,
+            'host' => getenv('DB_HOST') ?: '127.0.0.1',
+            'port' => getenv('DB_PORT') ?: ($driver === 'pgsql' ? '5432' : '3306'),
+            'database' => getenv('DB_DATABASE') ?: 'security_alerts_test',
+            'username' => getenv('DB_USERNAME') ?: 'root',
+            'password' => getenv('DB_PASSWORD') ?: '',
+            'charset' => $driver === 'pgsql' ? 'utf8' : 'utf8mb4',
+            'collation' => $driver === 'pgsql' ? null : 'utf8mb4_unicode_ci',
+            'prefix' => '',
+            'strict' => true,
+        ];
     }
 
     /** @var array<string, mixed> URL pattern => response, first match wins */

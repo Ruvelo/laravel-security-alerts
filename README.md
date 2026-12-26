@@ -21,6 +21,8 @@
 
 **Know when a dependency turns dangerous.** `composer audit` only runs when someone types it. This package checks the exact Composer and npm versions your app runs every day, tells you once when one becomes vulnerable, and again when attackers start exploiting it in the wild.
 
+Built to [the Ruvelo Five](https://ruvelo.github.io/#five): compact, correct, clear, complete, customisable.
+
 ```
 composer require ruvelo/laravel-security-alerts
 php artisan migrate
@@ -180,6 +182,16 @@ php artisan vendor:publish --tag=security-alerts-views
 
 and edit `resources/views/vendor/security-alerts/mail/alerts.blade.php` (the Pulse card's view is next to it). To replace the notification altogether, listen to the events and send your own.
 
+### Translations
+
+The mail, Slack and incomplete-check notifications and the Pulse card follow the app's locale (or the person's, for a notifiable with `HasLocalePreference`). They ship in English; to translate them or change a word, publish the strings to `lang/vendor/security-alerts/{locale}/alerts.php`:
+
+```
+php artisan vendor:publish --tag=security-alerts-lang
+```
+
+Severity names and advisory titles come from the advisory data and stay as they are.
+
 ## For developers
 
 ### PHP API
@@ -298,7 +310,13 @@ It also warns when no check has run for 48 hours, which usually means the schedu
 
 ### MCP for AI agents
 
-With [`laravel/mcp`](https://laravel.com/docs/mcp) installed and `SECURITY_ALERTS_MCP=true`, agents get a read-only `list_security_alerts` tool (filters: `exploited_only`, `min_severity`) through `php artisan mcp:start security-alerts`. Set `mcp.path` to serve it over HTTP too, behind `mcp.middleware` (`auth:sanctum` by default).
+With [`laravel/mcp`](https://laravel.com/docs/mcp) installed and `SECURITY_ALERTS_MCP=true`, agents get a read-only `list_security_alerts` tool (filters: `exploited_only`, `min_severity`) through `php artisan mcp:start security-alerts`. Set `mcp.path` to serve it over HTTP too, behind `mcp.middleware` (`auth:sanctum` by default). When your app defines a `view-security-alerts` gate (the one the [Filament plugin](https://github.com/Ruvelo/filament-security-alerts) uses), the HTTP endpoint also needs it to allow the signed-in user, or answers 403:
+
+```php
+Gate::define('view-security-alerts', fn (User $user) => $user->is_admin);
+```
+
+Without the gate, whoever `mcp.middleware` lets in can call it, as before.
 
 ### Laravel Boost
 

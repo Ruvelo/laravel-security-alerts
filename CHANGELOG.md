@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+### Added
+
+- **Translations**: the mail, Slack and incomplete-check notifications and the Pulse card go through `security-alerts::alerts`; `php artisan vendor:publish --tag=security-alerts-lang` to translate them. Dates in mail use the locale's month names. English is unchanged.
+
+### Security
+
+- The HTTP MCP endpoint (`mcp.path`) now checks the `view-security-alerts` gate after `mcp.middleware`, when the app defines it, like the Filament plugin does: a signed-in user the gate doesn't allow gets a 403. Apps without the gate see no change.
+
+### Changed
+
+- CI runs on PHP 8.5, every week, and on MySQL 8.4, MariaDB 11 and PostgreSQL 17 beside SQLite.
+
 ## [2.2.0] - 2026-12-24
 
 ### Added
@@ -93,7 +107,8 @@ First release.
 - Exceptions extending `SecurityAlertsException`: `NotInstalled`, `LockfileUnreadable`, `SourceUnavailable`, `InvalidThreshold`.
 - Laravel Boost guidelines (`resources/boost/guidelines/core.blade.php`).
 
-[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/Ruvelo/laravel-security-alerts/compare/v1.0.0...v2.0.0

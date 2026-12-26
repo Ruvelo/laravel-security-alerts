@@ -15,14 +15,10 @@ class VulnerabilitiesFound extends AlertsNotification
         $exploited = $this->exploited();
 
         if ($exploited->isNotEmpty()) {
-            return $this->appName().': '.($exploited->count() === 1
-                ? 'exploited vulnerability in '.$exploited->value('package').', patch today'
-                : $exploited->count().' exploited vulnerabilities, patch today');
+            return self::t('found.subject_exploited', ['app' => $this->appName(), 'package' => (string) $exploited->value('package')], $exploited->count());
         }
 
-        return $this->appName().': '.($this->alerts->count() === 1
-            ? 'new vulnerability in '.$this->alerts->value('package')
-            : $this->alerts->count().' new vulnerabilities in your dependencies');
+        return self::t('found.subject', ['app' => $this->appName(), 'package' => (string) $this->alerts->value('package')], $this->alerts->count());
     }
 
     protected function heading(): string
@@ -30,8 +26,8 @@ class VulnerabilitiesFound extends AlertsNotification
         $exploited = $this->exploited()->count();
 
         return $exploited > 0
-            ? self::plural($exploited, 'A vulnerability', 'vulnerabilities').' in '.$this->appName().' '.($exploited === 1 ? 'is' : 'are').' being exploited'
-            : self::plural($this->alerts->count(), 'A new vulnerability', 'new vulnerabilities').' in '.$this->appName();
+            ? self::t('found.heading_exploited', ['app' => $this->appName()], $exploited)
+            : self::t('found.heading', ['app' => $this->appName()], $this->alerts->count());
     }
 
     protected function intro(): string
@@ -40,11 +36,11 @@ class VulnerabilitiesFound extends AlertsNotification
         $others = $this->others()->count();
 
         $text = $exploited > 0
-            ? 'Attackers are using '.($exploited === 1 ? 'this flaw' : 'these flaws').' in the wild, according to CISA\'s catalogue of known exploited vulnerabilities. Update today.'
-            : 'A package '.$this->appName().' has installed has a published security advisory.';
+            ? self::t('found.intro_exploited', count: $exploited)
+            : self::t('found.intro', ['app' => $this->appName()]);
 
         if ($exploited > 0 && $others > 0) {
-            $text .= ' '.self::plural($others, 'One other new advisory', 'other new advisories').' below.';
+            $text .= ' '.self::t('found.intro_others', count: $others);
         }
 
         return $text;
@@ -52,6 +48,6 @@ class VulnerabilitiesFound extends AlertsNotification
 
     protected function footer(): string
     {
-        return 'You\'ll hear about each of these once. Run php artisan security-alerts:check to see every open alert.';
+        return self::t('found.footer');
     }
 }
